@@ -350,17 +350,27 @@ export const STATS = {
   }),
 
   war: {
-    init: () => ({ ...base(), hits: 0, fields: 0, finishedLegs: 0, captures: 0, recaptures: 0 }),
+    // Wertung „Punktwert“ (ab 0.11.0): Leg-Ergebnisse sind dann Punkte statt Felder und laufen getrennt.
+    // Verlauf und Liste „Letzte Matches“ zeigen Felder. Legs nach Punktwert zählen dort Felder aus line().
+    init: () => ({ ...base(), hits: 0, fields: 0, finishedLegs: 0, fieldLegs: 0, points: 0, pointLegs: 0, captures: 0, recaptures: 0 }),
     add(w, ctx) {
       w.hits += hitsOf(ctx);
       w.captures += ctx.myDarts.filter((d) => d.capture !== undefined && !d.recapture).length;
       w.recaptures += ctx.myDarts.filter((d) => d.recapture).length;
-      const f = ctx.st.legResults.reduce((m, r) => m + r.scores[ctx.p], 0);
-      w.fields += f;
-      w.finishedLegs += ctx.st.legResults.length;
-      push(w, ctx, ctx.st.legResults.length ? f / ctx.st.legResults.length : null);
+      const legs = ctx.st.legResults.length;
+      const sum = ctx.st.legResults.reduce((m, r) => m + r.scores[ctx.p], 0);
+      w.finishedLegs += legs;
+      if (ctx.st.base.score === 'points') {
+        w.points += sum;
+        w.pointLegs += legs;
+        push(w, ctx, null);
+      } else {
+        w.fields += sum;
+        w.fieldLegs += legs;
+        push(w, ctx, legs ? sum / legs : null);
+      }
     },
-    fin(w) { w.hitRate = rate(w.hits, w.darts); w.fieldsPerLeg = rate(w.fields, w.finishedLegs); },
+    fin(w) { w.hitRate = rate(w.hits, w.darts); w.fieldsPerLeg = rate(w.fields, w.fieldLegs); w.pointsPerLeg = rate(w.points, w.pointLegs); },
   },
 
   countup: {

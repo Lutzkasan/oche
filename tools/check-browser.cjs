@@ -1,4 +1,4 @@
-// Browserprüfung (ab 0.10.0): Fußzeile, Statistik je Leg und je Startwert, Zurück-Geste, D/T-Vorwahl,
+// Browserprüfung (ab 0.10.0, Bots, War-Punktwert, Farben und Einstellungen ab 0.11.0): Fußzeile, Statistik je Leg und je Startwert, Zurück-Geste, D/T-Vorwahl,
 // Gallery mit eigenen Zielen, Regression aller Modi (Start, Dart, Undo, Zurück), Konsolenfehler. Quer und hoch.
 const { chromium } = require('playwright');
 // Aufruf: _site mit python3 -m http.server 8765 ausliefern, dann node tools/check-browser.cjs [URL]
@@ -18,7 +18,7 @@ const ok = (name, cond, extra = '') => { const r = [cond ? 'OK ' : 'FAIL', name,
     await page.goto(URL);
     await page.waitForSelector('.foot');
     const tag = `${w}x${h}`;
-    ok(`${tag} Fußzeile 0.10.0`, (await page.textContent('.foot')).includes('0.10.0'));
+    ok(`${tag} Fußzeile 0.11.0`, (await page.textContent('.foot')).includes('0.11.0'));
     // Testdaten: zwei Spieler, X01-Spiele auf 301 und 501 (beendet)
     await page.evaluate(async () => {
       const db = await new Promise((r, j) => { const q = indexedDB.open('oche'); q.onsuccess = () => r(q.result); q.onerror = j; });
@@ -135,6 +135,83 @@ const ok = (name, cond, extra = '') => { const r = [cond ? 'OK ' : 'FAIL', name,
       } catch (e) { bad.push(m + ':' + e.message.split('\n')[0]); await page.goto(URL); await page.waitForSelector('.foot'); await page.click('[data-a="nav"][data-v="setup"]'); }
     }
     ok(`${tag} Regression ${modes.length} Modi (Start, Dart, Undo, Zurück)`, bad.length === 0 && modes.length >= 31, bad.join(' | '));
+
+    // ---------- 0.11.0 ----------
+    await page.goto(URL); await page.waitForSelector('.foot');
+    await page.click('[data-a="nav"][data-v="players"]'); await page.waitForTimeout(150);
+    ok(`${tag} 32 Farben beim Anlegen`, (await page.$$('.add-player .sw')).length === 32);
+    await page.fill('.add-bot input[name="name"]', 'Robo');
+    await page.$eval('.add-bot input[type=range]', (el) => { el.value = '63'; el.dispatchEvent(new Event('input', { bubbles: true })); });
+    ok(`${tag} Regler zeigt Stärke und Average`, (await page.textContent('.add-bot [data-out="level"]')) === '63' && (await page.textContent('.add-bot [data-out="avg"]')).includes('72'));
+    await page.click('.add-bot button.btn.primary'); await page.waitForTimeout(150);
+    const prow = await page.textContent('.list');
+    ok(`${tag} Bot angelegt und als Bot erkennbar`, prow.includes('Robo') && prow.includes('Bot · Stärke 63') && prow.includes('🤖'));
+    await page.$eval('.add-bot input[type=range]', (el) => { el.value = '10'; el.dispatchEvent(new Event('input', { bubbles: true })); });
+    await page.click('.add-bot button.btn.primary'); await page.waitForTimeout(150);
+    ok(`${tag} Zweiter Bot mit anderer Stufe`, (await page.textContent('.list')).includes('Bot 10'));
+    await page.screenshot({ path: `/tmp/oche-players-${tag}.png`, fullPage: true });
+    // Bot bearbeiten: Stärke 70, passt sich an
+    const roboId = await page.evaluate(() => [...document.querySelectorAll('.row.bot')].find((r) => r.textContent.includes('Robo')).querySelector('[data-a="editPlayer"]').dataset.v);
+    await page.click(`[data-a="editPlayer"][data-v="${roboId}"]`); await page.waitForTimeout(150);
+    await page.$eval('dialog input[type=range]', (el) => { el.value = '70'; el.dispatchEvent(new Event('input', { bubbles: true })); });
+    await page.click('dialog .btn.primary'); await page.waitForTimeout(150);
+    ok(`${tag} Bot bearbeitet`, (await page.textContent('.list')).includes('Bot · Stärke 70'));
+    // Setup: Anna gegen Robo, X01 301
+    await page.click('[data-a="nav"][data-v="home"]'); await page.waitForTimeout(100);
+    await page.click('[data-a="nav"][data-v="setup"]'); await page.waitForTimeout(150);
+    await page.click('[data-a="setup"][data-k="mode"][data-v="x01"]'); await page.waitForTimeout(60);
+    await page.click('[data-a="setup"][data-k="start"][data-v="301"]'); await page.waitForTimeout(60);
+    for (let b; (b = await page.$('[data-a="togglePlayer"].on'));) { await b.click(); await page.waitForTimeout(40); }
+    await page.click('[data-a="togglePlayer"][data-v="pa"]'); await page.click(`[data-a="togglePlayer"][data-v="${roboId}"]`); await page.waitForTimeout(80);
+    ok(`${tag} Setup zeigt Bot mit Stufe`, (await page.textContent(`[data-a="togglePlayer"][data-v="${roboId}"]`)).includes('🤖'));
+    await page.click('[data-a="start"]'); await page.waitForTimeout(200);
+    for (let i = 0; i < 3; i++) { await page.click('[data-a="dart"][data-v="20"]'); await page.waitForTimeout(60); }
+    await page.waitForTimeout(300);
+    ok(`${tag} Bot am Zug: Tasten gesperrt, Hinweis sichtbar`, await page.$eval('[data-a="dart"][data-v="20"]', (b) => b.disabled) && (await page.textContent('.bot-bar')).includes('Robo'));
+    await page.screenshot({ path: `/tmp/oche-botturn-${tag}.png` });
+    await page.waitForTimeout(3600);
+    const gs = async () => page.evaluate(async () => {
+      const db = await new Promise((r) => { const q = indexedDB.open('oche'); q.onsuccess = () => r(q.result); });
+      const all = await new Promise((r) => { const q = db.transaction('games').objectStore('games').getAll(); q.onsuccess = () => r(q.result); });
+      return all.filter((x) => x.mode === 'x01' && x.status === 'active').sort((a, b) => b.createdAt - a.createdAt)[0];
+    });
+    let bg = await gs();
+    ok(`${tag} Bot hat seine Aufnahme geworfen, Stärke im Spiel festgehalten`, bg.darts.length >= 4 && JSON.stringify(bg.config.botLevels) === '[null,70]', `${bg.darts.length} Darts ${JSON.stringify(bg.config.botLevels)}`);
+    // Warten, bis der Bot fertig ist (Anna wieder dran), dann Zurück: entfernt die Bot-Darts und Annas letzten Dart
+    for (let i = 0; i < 20 && await page.$('.bot-bar'); i++) await page.waitForTimeout(300);
+    bg = await gs();
+    const beforeUndo = bg.darts.length;
+    await page.click('[data-a="undo"]'); await page.waitForTimeout(200);
+    bg = await gs();
+    ok(`${tag} Zurück überspringt die Bot-Darts`, bg.darts.length === 2 && beforeUndo >= 4 && !(await page.$('.bot-bar')), `${beforeUndo} → ${bg.darts.length}`);
+    await page.click('[data-a="dart"][data-v="20"]'); await page.waitForTimeout(150);
+    await page.click('[data-a="botPause"]'); await page.waitForTimeout(2500);
+    const paused = (await gs()).darts.length;
+    ok(`${tag} Pause hält den Bot an`, paused === 3 && (await page.textContent('.bot-bar')).includes('pausiert'), String(paused));
+    await page.click('[data-a="botPause"]'); await page.waitForTimeout(1600);
+    ok(`${tag} Weiter: Bot wirft wieder`, (await gs()).darts.length > 3);
+    await page.goBack(); await page.waitForTimeout(200);
+    // War: Option Punktwert
+    await page.click('[data-a="nav"][data-v="setup"]'); await page.waitForTimeout(150);
+    await page.click('[data-a="setup"][data-k="mode"][data-v="war"]'); await page.waitForTimeout(80);
+    ok(`${tag} War: Option Wertung mit Punktwert`, (await page.textContent('.setup-side')).includes('Punktwert'));
+    await page.click('[data-a="setup"][data-k="warScore"][data-v="points"]'); await page.waitForTimeout(60);
+    for (let b; (b = await page.$('[data-a="togglePlayer"].on'));) { await b.click(); await page.waitForTimeout(40); }
+    await page.click('[data-a="togglePlayer"][data-v="pa"]'); await page.click('[data-a="togglePlayer"][data-v="pb"]'); await page.waitForTimeout(60);
+    await page.click('[data-a="start"]'); await page.waitForTimeout(200);
+    await page.click('[data-a="mult"][data-v="3"]'); await page.click('[data-a="dart"][data-v="20"]'); await page.waitForTimeout(100);
+    ok(`${tag} War Punktwert: T20 erobert, 20 Punkte`, (await page.textContent('.tt-heads')).includes('20') && (await page.textContent('.tt-heads')).includes('Punkte'));
+    await page.screenshot({ path: `/tmp/oche-warpoints-${tag}.png` });
+    await page.goBack(); await page.waitForTimeout(200);
+    // Daten: Einstellungen da, alte Speicher-Karte weg (Warnung nur bei nicht dauerhaftem Speicher)
+    await page.click('[data-a="nav"][data-v="data"]'); await page.waitForTimeout(150);
+    const dt = await page.textContent('body');
+    ok(`${tag} Daten: Einstellungen mit Score-Ansage`, dt.includes('Score-Ansage') && await page.$('[data-change="speech"]') !== null);
+    const persisted = await page.evaluate(() => navigator.storage.persisted());
+    ok(`${tag} Daten: Speicher-Karte nur als Warnung`, persisted ? !dt.includes('Speicher nicht dauerhaft') : dt.includes('Speicher nicht dauerhaft'), `persisted=${persisted}`);
+    await page.click('[data-change="speech"]'); await page.waitForTimeout(100);
+    ok(`${tag} Score-Ansage bleibt gespeichert`, await page.evaluate(() => JSON.parse(localStorage.getItem('oche.prefs')).speech === true));
+    await page.screenshot({ path: `/tmp/oche-data-${tag}.png`, fullPage: true });
     ok(`${tag} keine Konsolenfehler`, errors.length === 0, errors.join(' | '));
     await ctx.close();
   }

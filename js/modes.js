@@ -32,13 +32,13 @@ import { galleryOut, galleryOwn, TARGETS_MIN, TARGETS_MAX, TARGETS_COUNT } from 
 import { INNINGS, baseballTarget } from './rules/baseball.js';
 import { STEEPLE } from './rules/steeples.js';
 import { canPass, passAllowed } from './rules/follow.js';
-import { warFields, warOpen, warCount, warRounds } from './rules/war.js';
+import { warFields, warOpen, warScore, warRounds, warPoints } from './rules/war.js';
 import { scramNums } from './rules/scram.js';
 import { COUNTUP_ROUNDS } from './rules/countup.js';
 import { snTable, snIsRed, snValue, snColourName, snOn, snNeedsCall } from './rules/snooker.js';
 import {
   S, MODES, esc, num, pct, tLabel, signed, sumBy, ALL_NUMS, player, pcolor, pname,
-  MARK_SVG, turnSlots, legSetLine, playerGrid, legTurns, roundTrack, posTrack, pips, tiebreakNote, checkoutHint,
+  MARK_SVG, turnSlots, legSetLine, playerGrid, legTurns, roundTrack, posTrack, pips, tiebreakNote, checkoutHint, dname,
 } from './ui.js';
 
 export const GROUPS = [['classic', 'Klassiker'], ['party', 'Party'], ['training', 'Training']];
@@ -69,7 +69,7 @@ function boardMarks(st) {
   return `<div class="cboard" style="--cols:${st.n}">
     <div class="c-row c-head"><span></span>${g.playerIds.map((id, p) => {
       const pl = player(id), active = st.current === p && !st.finished;
-      return `<span class="c-player ${active ? 'active' : ''}" style="--pc:${pl.color}"><b>${esc(pl.name)}</b><em>${scored ? leg.score[p] : `${closed(p)}/${rows.length}`}</em><small>${legSetLine(st, p)} MPR ${num(matchLine(st, p).mpr, 2)}</small></span>`;
+      return `<span class="c-player ${active ? 'active' : ''}" style="--pc:${pl.color}"><b>${esc(dname(pl))}</b><em>${scored ? leg.score[p] : `${closed(p)}/${rows.length}`}</em><small>${legSetLine(st, p)} MPR ${num(matchLine(st, p).mpr, 2)}</small></span>`;
     }).join('')}</div>
     ${rows.map((r) => `<div class="c-row ${allClosed(r) ? 'closed' : ''}"><span class="c-num">${r.label}</span>
       ${g.playerIds.map((_, p) => `<span class="c-mark m${Math.min(leg.marks[p][r.key], 3)} ${st.current === p ? 'active' : ''}">${MARK_SVG[Math.min(leg.marks[p][r.key], 3)]}</span>`).join('')}</div>`).join('')}
@@ -217,7 +217,7 @@ function boardTtt(st) {
   const g = st.cfg.grid, leg = st.leg, sym = ['✕', '◯'];
   const heads = S.game.playerIds.map((id, p) => {
     const pl = player(id), active = st.current === p && !st.finished;
-    return `<span class="c-player ${active ? 'active' : ''}" style="--pc:${pl.color}"><b>${sym[p]} ${esc(pl.name)}</b><em>${leg.owner.filter((o) => o === p).length}</em><small>${legSetLine(st, p) || 'Felder'}</small></span>`;
+    return `<span class="c-player ${active ? 'active' : ''}" style="--pc:${pl.color}"><b>${sym[p]} ${esc(dname(pl))}</b><em>${leg.owner.filter((o) => o === p).length}</em><small>${legSetLine(st, p) || 'Felder'}</small></span>`;
   }).join('');
   const cells = g.map((v, i) => {
     const o = leg.owner[i];
@@ -412,7 +412,7 @@ function boardWar(st) {
   if (warRounds(cfg)) return boardWarRounds(st, fields);
   const heads = S.game.playerIds.map((id, p) => {
     const pl = player(id), active = st.current === p && !st.finished;
-    return `<span class="c-player ${active ? 'active' : ''}" style="--pc:${pl.color}"><b>${esc(pl.name)}</b><em>${warCount(leg, p)}</em><small>${legSetLine(st, p) || 'Felder'}</small></span>`;
+    return `<span class="c-player ${active ? 'active' : ''}" style="--pc:${pl.color}"><b>${esc(dname(pl))}</b><em>${warScore(leg, p)}</em><small>${legSetLine(st, p) || (leg.pts ? 'Punkte' : 'Felder')}</small></span>`;
   }).join('');
   const cells = fields.map((f) => {
     const o = leg.owner[f];
@@ -430,7 +430,7 @@ function boardWarRounds(st, fields) {
   const leg = st.leg;
   const heads = S.game.playerIds.map((id, p) => {
     const pl = player(id), active = st.current === p && !st.finished, out = leg.contenders && !leg.contenders.includes(p);
-    return `<span class="c-player ${active ? 'active' : ''} ${out ? 'out' : ''}" style="--pc:${pl.color}"><b>${esc(pl.name)}</b><em>${warCount(leg, p)}</em><small>${legSetLine(st, p) || `Runde ${Math.min(leg.rounds[p] + 1, leg.stage)}/${leg.stage}`}</small></span>`;
+    return `<span class="c-player ${active ? 'active' : ''} ${out ? 'out' : ''}" style="--pc:${pl.color}"><b>${esc(dname(pl))}</b><em>${warScore(leg, p)}</em><small>${legSetLine(st, p) || `Runde ${Math.min(leg.rounds[p] + 1, leg.stage)}/${leg.stage}`}</small></span>`;
   }).join('');
   return `<div class="war"><div class="tt-heads" style="--n:${st.n}">${heads}</div>
     <div class="w-grid" style="--cols:${fields.length > 7 ? 7 : 4}">${fields.map((f) => warRoundsCell(st, f)).join('')}</div>
@@ -938,13 +938,17 @@ Object.assign(MODES, {
       ['warNeed', 'Erobern mit', [[3, '3 Marks'], [1, '1 Treffer']], 3, (s) => s.warStyle !== 'rounds'],
       ['warRounds', 'Runden je Spieler', [[10, '10'], [15, '15'], [20, '20'], [25, '25'], [30, '30']], 10, (s) => s.warStyle === 'rounds'],
       ['warCount', 'Es zählt', [['marks', 'Marks'], ['hits', 'Treffer']], 'marks', (s) => s.warStyle === 'rounds'],
+      ['warScore', 'Wertung', [['fields', 'Felder zählen'], ['points', 'Punktwert']]],
     ],
-    config: (s) => (s.warStyle === 'rounds'
-      ? { set: s.warSet, style: 'rounds', rounds: s.warRounds, count: s.warCount }
-      : { set: s.warSet, need: s.warNeed, style: 'hold' }),
+    config: (s) => ({
+      ...(s.warStyle === 'rounds'
+        ? { set: s.warSet, style: 'rounds', rounds: s.warRounds, count: s.warCount }
+        : { set: s.warSet, need: s.warNeed, style: 'hold' }),
+      score: s.warScore,
+    }),
     board: boardWar,
     nums: (st) => warFields(st.cfg).filter((v) => v !== 25).sort((a, b) => a - b),
-    bar: (st) => (st.turn && warRounds(st.cfg) ? `${st.leg.contenders ? 'Extra-Runde' : `Runde ${st.leg.rounds[st.current] + 1}<small>von ${st.leg.stage}</small>`} · meiste Felder gewinnt` : ''),
+    bar: (st) => (st.turn && warRounds(st.cfg) ? `${st.leg.contenders ? 'Extra-Runde' : `Runde ${st.leg.rounds[st.current] + 1}<small>von ${st.leg.stage}</small>`} · ${warPoints(st.cfg) ? 'meiste Punkte' : 'meiste Felder'} gewinnt` : ''),
     targets: (st) => {
       if (!st.turn) return [];
       if (warRounds(st.cfg)) return warFields(st.cfg).filter((f) => st.leg.owner[f] !== st.current).map((f) => [f, pcolor(st.current)]);
@@ -952,11 +956,12 @@ Object.assign(MODES, {
       return warFields(st.cfg).filter((f) => warOpen(st.leg, f, st.current)).map((f) => [f, pcolor(st.current)]);
     },
     turnSum: (t) => { const c = t.infos.filter((x) => x.capture !== undefined).length; return c ? '+' + c : sumBy(t, 'marks') + ' M'; },
-    homeScore: (st, p) => warCount(st.leg, p) + ' Felder',
-    col: ['Felder', (ml) => ml.fields],
-    overlaySub: (st) => `<p class="ov-sub">Felder: ${S.game.playerIds.map((_, q) => `${esc(pname(q))} ${st.legResults.at(-1).scores[q]}`).join(' · ')}</p>`,
+    homeScore: (st, p) => warScore(st.leg, p) + (st.leg.pts ? ' Punkte' : ' Felder'),
+    col: (st) => (st.leg.pts ? ['Punkte', (ml) => ml.points] : ['Felder', (ml) => ml.fields]),
+    overlaySub: (st) => `<p class="ov-sub">${st.leg.pts ? 'Punkte' : 'Felder'}: ${S.game.playerIds.map((_, q) => `${esc(pname(q))} ${st.legResults.at(-1).scores[q]}`).join(' · ')}</p>`,
     stats: (w, h) => `<div class="stats">
-      ${h.tile('Ø Felder je Leg', num(w.fieldsPerLeg, 1), `${w.finishedLegs} Legs`)}
+      ${h.tile('Ø Felder je Leg', num(w.fieldsPerLeg, 1), `${w.fieldLegs} Legs nach Feldern`)}
+      ${w.pointLegs ? h.tile('Ø Punkte je Leg', num(w.pointsPerLeg, 1), `${w.pointLegs} Legs nach Punktwert`) : ''}
       ${h.tile('Eroberungen', w.captures)}
       ${h.tile('Zurückerobert', w.recaptures)}
       ${h.tile('Trefferquote', pct(w.hitRate), `${w.hits} von ${w.darts} Darts auf offene Felder`)}

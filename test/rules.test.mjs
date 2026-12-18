@@ -1,7 +1,7 @@
 // Ausführen mit: node test/rules.test.mjs
 import assert from 'node:assert/strict';
 import { replay, matchLine, canStop, RULES, prepareConfig } from '../js/engine.js';
-import { suggestCheckout } from '../js/checkout.js';
+import { suggestCheckout, checkoutDarts, solve, PRO_TABLE } from '../js/checkout.js';
 import { playerStats, filterGames, rolling, hasPlay, hasDarts, gameTime } from '../js/stats.js';
 import { atcTarget, dblTargets, atcOrder, atcTargets } from '../js/rules/atc.js';
 import { cricketRows, drawCricketNumbers, CRICKET_ROWS } from '../js/rules/cricket.js';
@@ -1067,7 +1067,7 @@ ok('Spielerzahl je Modus', () => {
 
 ok('Sicherung: unbekannter Modus oder neueres Schema wird abgelehnt', async () => {
   const base = { app: 'oche', players: [], games: [] };
-  assert.equal(SCHEMA, 11);
+  assert.equal(SCHEMA, 12);
   await assert.rejects(importAll({ ...base, schema: 99 }), /neueren App-Version/);
   await assert.rejects(importAll({ ...base, schema: SCHEMA, games: [{ id: 'g', mode: 'darts9000' }] }), /darts9000/);
 });
@@ -1240,6 +1240,26 @@ ok('Checkout-Vorschläge', () => {
   assert.deepEqual(suggestCheckout(57, 1, 'master'), ['T19']);
   assert.deepEqual(suggestCheckout(61, 2, 'double'), ['T15', 'D8']);
   assert.deepEqual(suggestCheckout(167, 3, 'double'), ['T20', 'T19', 'BULL']);
+});
+
+ok('Checkout: Profi-Tabelle 2–170 gültig, nie mehr Darts als nötig, Löser bei zu wenigen Darts', () => {
+  for (let v = 2; v <= 170; v++) {
+    const min = solve(v, 3, 'double');
+    if (!PRO_TABLE[v]) { assert.equal(min, null, `${v} hat ein Finish, aber keinen Tabelleneintrag`); continue; }
+    const path = checkoutDarts(v, 3, 'double');
+    assert.equal(path.reduce((a, d) => a + d.s * d.m, 0), v, `Summe ${v}`);
+    assert.equal(path.at(-1).m, 2, `Doppel am Ende ${v}`);
+    assert.ok(path.length <= min.length, `${v}: Tabelle braucht mehr Darts als nötig`);
+  }
+  // Profi-Wege statt der Löser-Wege bis 0.10.0
+  assert.deepEqual(suggestCheckout(130, 3, 'double'), ['T20', 'T20', 'D5']);
+  assert.deepEqual(suggestCheckout(123, 3, 'double'), ['T19', 'T16', 'D9']);
+  // Zu wenige Darts für den Tabellenweg: Löser
+  assert.deepEqual(suggestCheckout(60, 1, 'double'), null);
+  assert.deepEqual(suggestCheckout(100, 2, 'double'), ['T20', 'D20']);
+  assert.deepEqual(suggestCheckout(50, 1, 'double'), ['BULL']);
+  // Master Out bleibt beim Löser
+  assert.deepEqual(suggestCheckout(57, 1, 'master'), ['T19']);
 });
 
 // ---------- Statistik ----------
@@ -1624,6 +1644,150 @@ ok('Shooting Gallery: eigene Ziele der Reihe nach, Stechen mit letztem Ziel + 1,
   assert.equal(MODES.gallery.setupCheck({ gaSet: 'own', gaTargets: [] }) !== '', true);
   const cfg = MODES.gallery.config({ gaSet: 'own', gaTargets: [87, 64], gaOver: 'under', gaOut: 'single' });
   assert.deepEqual(cfg.targets, [87, 64]); assert.equal(validConfig(cfg), true);
+});
+
+// ---------- 0.11.0: War nach Punktwert, Bots ----------
+ok('War „Punktwert“: gehaltene Felder zählen ihre Zahl, Bull 25, Sieger nach Summe', () => {
+  const W = { set: 'cricket', need: 1, style: 'hold', score: 'points', rv: 2 };
+  let st = replay(game('war', W, 2, '15 16 -  20 - -'));
+  assert.equal(st.rule.score(st.leg, 0), 31); assert.equal(st.rule.score(st.leg, 1), 20);
+  st = replay(game('war', W, 2, 'BULL - -'));
+  assert.equal(st.rule.score(st.leg, 0), 25);
+  // Erobern und halten bis zum Ende: A hält 15–18 (66), B hält 19, 20, Bull (64)
+  const darts = '15 16 17  20 19 BULL  - - -  - - -  18 - -  - - -';
+  st = replay(game('war', W, 2, darts));
+  assert.equal(st.finished, true); assert.equal(st.winner, 0); assert.deepEqual(st.legResults[0].scores, [66, 64]);
+  st = replay(game('war', { ...W, score: 'fields' }, 2, darts));
+  assert.deepEqual(st.legResults[0].scores, [4, 3]);
+  // Runden: A 15 und 16 (2 Felder, 31), B 20 und Bull (2 Felder, 45). Nach Feldern Gleichstand → Extra-Runde,
+  // nach Punktwert gewinnt B sofort. Ohne score (bis 0.10.0) wie Felder.
+  const R1 = { set: 'cricket', style: 'rounds', rounds: 1, count: 'marks', rv: 2 };
+  st = replay(game('war', { ...R1, score: 'points' }, 2, '15 16 -  T20 BULL -'));
+  assert.equal(st.finished, true); assert.equal(st.winner, 1);
+  st = replay(game('war', { ...R1, score: 'fields' }, 2, '15 16 -  T20 BULL -'));
+  assert.equal(st.finished, false); assert.ok(st.leg.contenders);
+  st = replay(game('war', R1, 2, '15 16 -  T20 BULL -'));
+  assert.equal(st.finished, false);
+});
+
+ok('War „Punktwert“: Setup, Untertitel, Statistik getrennt nach Wertung', async () => {
+  const { MODES, setupDefaults } = await import('../js/modes.js');
+  const s = { ...setupDefaults(), warScore: 'points' };
+  assert.equal(MODES.war.config(s).score, 'points');
+  assert.equal(MODES.war.config({ ...s, warStyle: 'rounds' }).score, 'points');
+  assert.equal(setupDefaults().warScore, 'fields');
+  assert.match(RULES.war.subtitle({ set: 'cricket', need: 3, style: 'hold', score: 'points' }), /Punktwert/);
+  const W = { set: 'cricket', need: 1, style: 'hold', rv: 2 };
+  const darts = '15 16 17  20 19 BULL  - - -  - - -  18 - -  - - -';
+  const w = playerStats('p0', [done(game('war', { ...W, score: 'points' }, 2, darts)), done(game('war', { ...W, score: 'fields' }, 2, darts))]).war;
+  assert.equal(w.fieldLegs, 1); assert.equal(w.fields, 4); assert.equal(w.pointLegs, 1); assert.equal(w.points, 66);
+  assert.equal(w.fieldsPerLeg, 4); assert.equal(w.pointsPerLeg, 66);
+});
+
+const bot = await import('../js/bot.js');
+const { MODES: M11, setupDefaults: SD11 } = await import('../js/modes.js');
+const { S: S11 } = await import('../js/ui.js');
+const rng = (seed) => { let a = seed >>> 0; return () => { a = (a + 0x6d2b79f5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; };
+// Spielt ein Spiel nur mit Bots bis zum Ende (oder bis cap Einträge) wie die App: Eintrag anhängen, neu rechnen
+function botGame(mode, levels, seed = 1, cap = 3000, extra = {}) {
+  const rnd = rng(seed), n = levels.length;
+  let cfg = { ...M11[mode].config({ ...SD11(), ...extra }), legs: 1, sets: 1 };
+  if (M11[mode].prepare) cfg = M11[mode].prepare(cfg, n);
+  cfg = { ...prepareConfig(mode, cfg, n, 1000 + seed), botLevels: levels };
+  const g = { mode, config: cfg, playerIds: levels.map((_, i) => 'p' + i), darts: [] };
+  let st = replay(g);
+  while (!st.finished && g.darts.length < cap) {
+    const e = bot.botEntry(st, levels[st.current], { rnd, canStop: canStop(st) });
+    if (!e.stop && M11[mode].entry) {
+      S11.call = e.call ?? null; S11.game = g;
+      const x = M11[mode].entry(st, e.s, e.m);
+      assert.notEqual(typeof x, 'string', `${mode}: Bot-Eintrag abgewiesen (${x})`);
+    }
+    g.darts.push({ ...e, t: 0 });
+    st = replay(g);
+  }
+  return { st, g };
+}
+
+ok('Bot: Scheibe – Treffpunkt ergibt das richtige Feld', () => {
+  const at = (aim) => bot.fieldAt(...bot.aimPoint(aim));
+  for (const s of [20, 1, 5, 6, 3, 11]) for (const m of [1, 2, 3]) assert.deepEqual(at({ s, m }), { s, m });
+  assert.deepEqual(at({ s: 25, m: 2 }), { s: 25, m: 2 }); assert.deepEqual(at({ s: 25, m: 1 }), { s: 25, m: 1 });
+  assert.deepEqual(bot.fieldAt(0, 171), { s: 0, m: 1 });
+  assert.equal(at({ s: 17, m: 0 }).s, 17);
+  // Ohne Streuung trifft der Bot genau
+  assert.deepEqual(bot.throwAt({ s: 19, m: 3 }, 0.001, rng(1)), { s: 19, m: 3 });
+});
+
+ok('Bot: Stärke 1–100 linear im Average, Streuung fällt, Stärke aus Average', () => {
+  assert.equal(bot.avgFor(1), bot.AVG_MIN); assert.equal(bot.avgFor(100), bot.AVG_MAX);
+  assert.ok(Math.abs(bot.avgFor(51) - bot.avgFor(50) - (bot.AVG_MAX - bot.AVG_MIN) / 99) < 1e-9);
+  for (let L = 2; L <= 100; L++) assert.ok(bot.sigmaFor(L) < bot.sigmaFor(L - 1), `Streuung fällt bei ${L}`);
+  assert.equal(bot.levelForAvg(bot.avgFor(37)), 37); assert.equal(bot.levelForAvg(5), 1); assert.equal(bot.levelForAvg(150), 100);
+  assert.equal(bot.clampLevel(0), 1); assert.equal(bot.clampLevel(250), 100);
+});
+
+ok('Bot: Eichung – Average im 501 Double Out trifft die Stufe (Stichprobe)', () => {
+  for (const [L, legs] of [[1, 60], [50, 150], [100, 200]]) {
+    let darts = 0;
+    for (let i = 0; i < legs; i++) darts += botGame('x01', [L], 50 + i, 4000, { start: 501 }).st.darts.length;
+    const avg = (501 * 3 * legs) / darts;
+    assert.ok(Math.abs(avg - bot.avgFor(L)) < 0.12 * bot.avgFor(L), `Stufe ${L}: Average ${avg.toFixed(1)} statt ${bot.avgFor(L).toFixed(1)}`);
+  }
+});
+
+ok('Bot: X01-Taktik – Checkout nach Tabelle, Double In, kein Wurf ins Aus', () => {
+  const st = (rem, k = 0, opened = true, cfg = { start: 501, in: 'single', out: 'double' }) => {
+    const s = replay(game('x01', cfg, 1, ''));
+    s.leg.rem[0] = rem; s.leg.opened[0] = opened; s.turn.darts = Array(k).fill({ s: 0, m: 1 });
+    return s;
+  };
+  assert.deepEqual(bot.botAim(st(170), 100).aim, { s: 20, m: 3 });
+  assert.deepEqual(bot.botAim(st(40), 100).aim, { s: 20, m: 2 });
+  assert.deepEqual(bot.botAim(st(50, 2), 100).aim, { s: 25, m: 2 });
+  assert.deepEqual(bot.botAim(st(61, 1), 100).aim, { s: 15, m: 3 });
+  assert.deepEqual(bot.botAim(st(61, 2), 100).aim, { s: 7, m: 3 }); // ein Dart: T7 stellt 40
+  assert.deepEqual(bot.botAim(st(501), 100).aim, { s: 20, m: 3 });
+  // Keine Aufnahme zum Auschecken: Lieblingsdoppel stellen (77 mit einem Dart → 37 auf 40)
+  assert.deepEqual(bot.botAim(st(77, 2), 100).aim, { s: 15, m: 3 }); // 77 mit einem Dart: T15 stellt 32
+  const in2 = st(501, 0, false, { start: 501, in: 'double', out: 'double' });
+  assert.equal(bot.botAim(in2, 100).aim.m, 2);
+});
+
+ok('Bot: spielt jeden der 31 Modi bis zum Ende, ohne abgewiesenen Eintrag', () => {
+  for (const mode of Object.keys(RULES)) {
+    const min = RULES[mode].minPlayers || 1, max = RULES[mode].maxPlayers || 4;
+    const n = Math.max(min, Math.min(2, max));
+    for (const L of [35, 70, 100]) {
+      const { st, g } = botGame(mode, Array(n).fill(L), L);
+      assert.ok(st.finished, `${mode} mit Stufe ${L}: nach ${g.darts.length} Einträgen nicht beendet`);
+    }
+  }
+  // Varianten mit eigener Taktik
+  for (const [mode, extra] of [['cricket', { variant: 'cutthroat', crNums: 'random' }], ['snooker', { snVar: 'tm' }], ['snooker', { snCall: 0 }],
+    ['war', { warStyle: 'rounds', warScore: 'points' }], ['war', { warSet: 'all', warScore: 'points' }], ['follow', { flSet: 'first' }],
+    ['golf', { gCount: 'best' }], ['x01', { in: 'double' }], ['x01', { out: 'master' }], ['x01', { out: 'single' }], ['highlow', { hlDir: 'low' }], ['gallery', { gaOut: 'double', gaOver: 'exact' }]]) {
+    const { st, g } = botGame(mode, [80, 80], 7, 3000, extra);
+    assert.ok(st.finished, `${mode} ${JSON.stringify(extra)}: nach ${g.darts.length} Einträgen nicht beendet`);
+  }
+});
+
+ok('Bot: stärkerer Bot gewinnt meistens (501, Cricket, War)', () => {
+  for (const mode of ['x01', 'cricket', 'war']) {
+    let wins = 0;
+    for (let i = 0; i < 30; i++) if (botGame(mode, [90, 30], 300 + i).st.winner === 0) wins++;
+    assert.ok(wins >= 24, `${mode}: Stufe 90 gewinnt nur ${wins} von 30 gegen Stufe 30`);
+  }
+});
+
+ok('Bot-Profil: Prüfung beim Laden und Import', () => {
+  const p = { id: 'b1', name: 'Bot 40', color: '#30a46c', archived: false, createdAt: 1, updatedAt: 1 };
+  assert.equal(validPlayer({ ...p, bot: { level: 40, adapt: false } }), true);
+  assert.equal(validPlayer({ ...p, bot: { level: 0 } }), false);
+  assert.equal(validPlayer({ ...p, bot: { level: 101 } }), false);
+  assert.equal(validPlayer({ ...p, bot: { level: 40.5 } }), false);
+  assert.equal(validPlayer({ ...p, bot: 'x' }), false);
+  assert.equal(validConfig({ start: 501, botLevels: [null, 40] }), true);
 });
 
 await Promise.all(pending);

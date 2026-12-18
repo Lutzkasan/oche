@@ -54,7 +54,7 @@ Das Modusmenü gruppiert in Klassiker, Party und Training. Die vollständigen Re
 | Party | Baseball | Ø und beste Runs, Ø Runs je Inning, perfekte Innings |
 | Party | Fives (Fifty-One by Fives) | Ø Punkte je Runde, teilbare Runden, Busts |
 | Party | Steeples | Trefferquote, Rückschritte |
-| Party | War (ab 2 Spielern) | Ø Felder je Leg, Eroberungen, Rückeroberungen |
+| Party | War (ab 2 Spielern) | Ø Felder bzw. Ø Punkte je Leg, Eroberungen, Rückeroberungen |
 | Party | Scram (genau 2 Spieler) | Ø Punkte als Scorer, Ø Darts als Stopper |
 | Party | High / Low (ab 2 Spielern) | Vorgabe geschafft, verlorene Leben |
 | Party | Snooker (15 Rote oder kurz mit 9 Roten) | Ø und beste Punkte, höchstes Break, Fouls |
@@ -91,6 +91,7 @@ Wo sich Quellen widersprechen, ist die Abweichung eine Setup-Option. Wo keine Qu
 - Baseball: 9 Innings, Inning n zählt nur die n, Single/Double/Triple = 1/2/3 Runs, nicht mit der Inning-Nummer malgenommen (GLD Products, darts501, dartspiks). Gleichstand: Extra-Innings auf Bull mit 25 = 1 und Bull = 2 (darts501, dartspiks) oder weiter mit 10, 11 … (GLD als zweite Möglichkeit). Option „7th Inning Catch": ohne Run im 7. Inning halbiert (darts501, getgamesgo). ANNAHME: abgerundet.
 - Fives: Summe ÷ 5, nur wenn durch 5 teilbar, ein Dart daneben macht die Runde ungültig (darts501, darthelp, dolfdarts). Ziel 51 (darthelp, dolfdarts, darting.com) oder 50/100 (darts501, darts-uk). Überwerfen: Bust (darthelp, dolfdarts) oder Erreichen reicht (ANNAHME für darts501/darts-uk, die das nicht regeln). Double/Triple voll (darts501, darthelp) oder wie Single (darts-uk). Ab 0.8.1 endet die Runde mit Bust, sobald ein Dart über das Ziel bringt (Wunsch aus dem Tablet-Test). Nicht eingebaut: feste Rundenzahl (Tiny Monkey).
 - Steeples: einzige Quelle Tiny Monkey. Kurs 1–20 und Bull, Double überspringt eine Zahl, Triple zwei, Treffer außer der Reihe → zurück. Was „zurück auf die vorige Zahl" heißt, ist offen: ein Feld zurück, zurück auf den Rundenbeginn oder ohne Strafe. Vorgabe ab 0.8.0 ist die Hausregel „Runde ohne Treffer“: Fehltreffer kosten nichts, nur eine Runde ganz ohne Treffer aufs Ziel kostet ein Feld. Die strenge Regel dauert am Brett zu lange. Steeplechase (darthelp, GLD, dartbase) ist ein anderes Spiel und nicht eingebaut.
+- War „Wertung“ (ab 0.11.0, Wunsch des Nutzers): „Felder zählen“ wie bisher oder „Punktwert“: Jedes gehaltene Feld zählt seine Zahl, Bull 25. Gilt für beide Spielarten. Spiele ohne diese Angabe zählen Felder.
 - War: einzige Quelle Tiny Monkey. Felder 15–20 + Bull oder 1–20 + Bull, erobern mit 3 Marks oder 1 Treffer. Ab 0.9.0 zweite Spielart „Runden“ (Regel des Nutzers): 10 bis 30 Runden je Spieler, auf jedem Feld sammelt jeder Treffer (Marks oder Treffer), das Feld gehört dem mit den meisten, Gleichziehen reicht nicht. Am Ende gewinnen die meisten Felder, Gleichstand → Extra-Runden nur für die Gleichen an der Spitze. Stärke und Rückeroberung zählen Single 1, Double 2, Triple 3, ab 0.8.1 auch bei „1 Treffer“ (Wunsch aus dem Tablet-Test). Annahmen zu Stärke, Rückeroberung, Ende und Gleichstand stehen in `js/rules/war.js`. DartoUSA beschreibt unter „War" eine Killer-Variante, nicht eingebaut.
 - Follow the Leader ohne Passen (ab 0.9.0, Wunsch des Nutzers): Option „Eigenes Ziel kommt zurück: Muss werfen“. Der Setzer verliert beim Verfehlen ein Leben, das Ziel bleibt stehen, bis es jemand trifft.
 - Count-Up: 8 Runden, jeder Dart zählt (DARTSLIVE, darthelp). ANNAHME: Bull 25/50 wie am Steeldart-Brett, Gleichstand → Stechen.
@@ -107,13 +108,26 @@ Weitere Details:
 - Hare and Hounds und Scram vergeben die Rollen nach dem Anwurf: Wer das Leg anwirft, ist Hase bzw. in der ersten Hälfte Stopper. Neues Leg und Revanche tauschen die Rollen.
 - Mit einem Spieler heißt das Siegerfenster „Leg beendet" bzw. „Match beendet".
 
+## Bots
+
+Ab 0.11.0 gibt es Bots als Gegner. Unter **Spieler → Neuer Bot** legst du einen an: Name, Stärke 1 bis 100 und auf Wunsch „Passt sich an“. Du kannst beliebig viele Bots mit verschiedenen Stufen anlegen. In Spielerliste, Spielerauswahl, Statistik und am Brett trägt ein Bot das Zeichen 🤖.
+
+- **Stärke**: 1 trifft wie ein blutiger Anfänger, 100 wirft auf Weltmeisterniveau. Die Stufen sind linear im 3-Dart-Average im Spiel 501 Double Out verteilt, Stufe 1 etwa 18, Stufe 100 etwa 105. Der Regler zeigt den Average, der zur Stufe gehört.
+- **So wirft der Bot**: Er zielt auf ein Feld, der Treffpunkt streut zufällig um den Zielpunkt. Aus Treffpunkt und den genormten Maßen der Scheibe folgt der Dart. Doppelquote, Checkouts und Fehlwürfe kommen alle aus derselben Streuung. Die Streuung je Stufe ist per Simulation geeicht (`tools/calibrate-bot.mjs`).
+- **Passt sich an**: Der Bot startet jedes Spiel mit der Stufe, die zum X01-Average seiner menschlichen Gegner aus deren letzten 10 Spielen passt. Ohne solche Spiele gilt die eingestellte Stufe. Die Stufe steht im Spiel fest (`config.botLevels`).
+- **Am Brett**: Ist der Bot dran, sind die Tasten gesperrt und er wirft Dart für Dart von selbst. **Pause** hält ihn an. **Zurück** nimmt deinen letzten eigenen Dart zurück und die Bot-Darts danach gleich mit.
+- **Alle Spiele**: Der Bot spielt jeden Modus. Eigene Taktik haben X01, 121, Shooting Gallery (Checkout nach Profi-Tabelle), Cricket, Mickey Mouse, Shove Ha'penny, Killer, Blind Killer, Tic-Tac-Toe, War, Follow the Leader, Golf, Fives, Gotcha, Scram, Snooker (mit Ansage) und High / Low. In den Zielfolge- und Rundenspielen zielt er auf das aktuelle Ziel.
+- **Statistik**: Bot-Darts zählen wie alle Darts, der Bot hat eine eigene Statistik. Die Gesamtbilanz zeigt die Siege gegen Bots in einer eigenen Kachel.
+
 ## Daten
 
-Die Kachel **Daten** ist die Verwaltungsseite: Sichern, Wiederherstellen, Archiv der Profile, Speicherstatus und Zurücksetzen.
+Die Kachel **Daten** ist die Verwaltungsseite: Sichern, Wiederherstellen, Einstellungen, Archiv der Profile und Zurücksetzen.
 
 - Alles liegt im Browserspeicher (IndexedDB) des Tablets. Jeder einzelne Dart wird gespeichert, Statistiken werden daraus berechnet.
 - **Teilen** schickt die Sicherung per Mail, WhatsApp, Google Drive oder an jede andere App im Android-Teilen-Menü. Sie geht als `.txt` hinaus: Chrome teilt nur Dateitypen von seiner Freigabeliste, `.json` steht nicht darauf. Der Inhalt ist JSON. **Als Datei speichern** legt dieselbe Sicherung als `.json` ab. **Sicherung importieren** auf dem neuen Tablet liest beide und holt alles zurück. Mehrfaches Importieren legt nichts doppelt an.
-- **Profile**: **Bearbeiten** ändert Name und Farbe (16 Farben). Ein Profil mit Spielen wird archiviert, nicht gelöscht. Es fehlt dann in Spielerauswahl und Statistik, seine Spiele zählen weiter, auch für die Mitspieler. Archivierte Profile stehen unter **Daten → Archiv**. Dort holst du ein Profil zurück oder **vergisst** es: Es wird endgültig gelöscht, gemeinsame Spiele bleiben beim Mitspieler mit dem Namen „Vergessen". Ein Profil ohne Spiele wird direkt gelöscht.
+- **Einstellungen** (ab 0.11.0): **Score-Ansage per Sprachausgabe** sagt nach jeder Aufnahme die Punkte an (X01, Count-Up, Knockout, High / Low, Gotcha), in X01 dazu den Rest, wenn er sich auschecken lässt, sonst Ereignisse wie Bust oder Erobert. Es spricht die deutsche Stimme des Tablets.
+- **Speicher**: Die App bittet beim Start um dauerhaften Speicher. Eine Karte erscheint nur, wenn Chrome ihn nicht gewährt hat, denn dann darf Android die Daten bei Speichermangel löschen (bis 0.10.0 stand der Status immer da).
+- **Profile**: **Bearbeiten** ändert Name und Farbe (32 Farben, ab 0.11.0), bei einem Bot auch Stärke und „Passt sich an“. Ein Profil mit Spielen wird archiviert, nicht gelöscht. Es fehlt dann in Spielerauswahl und Statistik, seine Spiele zählen weiter, auch für die Mitspieler. Archivierte Profile stehen unter **Daten → Archiv**. Dort holst du ein Profil zurück oder **vergisst** es: Es wird endgültig gelöscht, gemeinsame Spiele bleiben beim Mitspieler mit dem Namen „Vergessen". Ein Profil ohne Spiele wird direkt gelöscht.
 - **Spiele aus der Wertung nehmen**: In der Statistik listet „Spiele" alle Spiele im Filter. **Nicht werten** nimmt ein Spiel aus allen Kennzahlen, für alle Spieler. Es bleibt sichtbar und lässt sich mit **Wieder werten** zurückholen.
 - **Löschen** (Spiel im Spielmenü, Profil ohne Spiele) hinterlässt einen Lösch-Vermerk. Er reist mit der Sicherung und gewinnt gegen ältere Kopien. Ohne ihn käme ein gelöschter Eintrag mit jeder älteren Sicherung zurück.
 - **Zurücksetzen** löscht alle Spieler, Spiele, Lösch-Vermerke und Einstellungen. Vorher bietet die App eine Sicherung an (Teilen oder als Datei), dann musst du `LÖSCHEN` eintippen. Eine danach importierte Sicherung holt alles zurück. Das ist gewollt: So stellt eine Sicherung den alten Stand wieder her.
@@ -123,7 +137,7 @@ Die Kachel **Daten** ist die Verwaltungsseite: Sichern, Wiederherstellen, Archiv
 - **X01 je Startwert** (ab 0.10.0): Kommen im Filter mehrere Startwerte vor, steht unter den Kacheln eine Tabelle je Startwert. „Bestes Leg“ steht dann nur dort, gemischt wäre es nicht vergleichbar.
 - **Gesamtbilanz** (ab 0.9.0): Bei „Alle Spiele“ steht oben auf der Statistikseite die Bilanz über alle Modi im Filter: gespielt, gewonnen, verloren, Siegquote (nur Matches mit Gegner) und Solo-Spiele getrennt.
 - **Vollbild** (ab 0.8.0): Die installierte App läuft ohne Status- und Navigationsleiste (`display: fullscreen` im Manifest). Android übernimmt das für eine schon installierte App verzögert. Bleiben die Leisten, App neu installieren und vorher eine Sicherung ziehen.
-- Sicherungen ab Version 0.10.0 tragen Schema 11 (0.9.0: 10, 0.8.1: 9, 0.8.0: 8, 0.7.0: 7, 0.6.1: 6, 0.6.0: 5, 0.5.0: 4, 0.4.0: 3, 0.3.0: 2). Eine ältere App lehnt sie mit dem Hinweis „zuerst aktualisieren" ab. Ab 0.4.0 prüft der Import zusätzlich jeden Spielmodus einzeln.
+- Sicherungen ab Version 0.11.0 tragen Schema 12 (0.10.0: 11, 0.9.0: 10, 0.8.1: 9, 0.8.0: 8, 0.7.0: 7, 0.6.1: 6, 0.6.0: 5, 0.5.0: 4, 0.4.0: 3, 0.3.0: 2). Eine ältere App lehnt sie mit dem Hinweis „zuerst aktualisieren" ab. Ab 0.4.0 prüft der Import zusätzlich jeden Spielmodus einzeln.
 - Grenze: Löschst du in Chrome die Website-Daten oder deinstallierst die App, sind die Daten auf dem Gerät weg. Nur die Sicherung schützt davor. Die App erinnert nach 7 Tagen mit neuen Spielen an eine Sicherung.
 
 ## Aufbau
@@ -140,7 +154,8 @@ Die Kachel **Daten** ist die Verwaltungsseite: Sichern, Wiederherstellen, Archiv
 | `js/help.js` | Spielerklärungen und Begriffe |
 | `js/ui.js` | Gemeinsamer Zustand und Bausteine (Dialog, Spielerkarten, Leisten) |
 | `js/app.js` | Ansichten (Start, Setup, Spiel, Statistik, Ergebnisse, Daten) und Aktionen |
-| `js/checkout.js` | Checkout-Vorschläge |
+| `js/checkout.js` | Checkout-Vorschläge: Profi-Tabelle für Double Out (ab 0.11.0), sonst Löser |
+| `js/bot.js` | Bots (ab 0.11.0): Scheibe, Streuung je Stufe, Taktik je Modus |
 | `js/stats.js` | Statistik aus denselben Replays (`STATS` je Modus), Filter |
 | `js/charts.js` | Verlaufsdiagramm und Dartscheiben-Heatmap (SVG) |
 | `js/db.js` | IndexedDB, Export/Import, Lösch-Vermerke, Zusammenführen (`mergeItems`), Zurücksetzen |
@@ -149,6 +164,7 @@ Die Kachel **Daten** ist die Verwaltungsseite: Sichern, Wiederherstellen, Archiv
 | `icons/logo.svg` | Logo (Turnierscheibe), erzeugt von `tools/make-icons.py` |
 | `tools/build.mjs` | Baut `_site/`, prüft Verweise, stempelt Cache-Version |
 | `tools/make-icons.py` | Einzige Quelle der Logo-Geometrie: erzeugt `icons/logo.svg` und die PNG-Icons |
+| `tools/calibrate-bot.mjs` | Eicht die Bot-Stärke per Simulation, erzeugt die Tabelle `SIGMA` in `js/bot.js` |
 | `tools/check-browser.cjs` | Browserprüfung mit Playwright (ab 0.10.0), läuft nicht im GitHub-Workflow |
 | `.github/workflows/deploy.yml` | Test, Build und Veröffentlichung bei jedem Upload |
 

@@ -24,6 +24,11 @@
 //   Nach der letzten Runde gewinnt, wer die meisten Felder hält. Gleichstand: Extra-Runden mit je drei Darts, nur
 //   die Spieler mit gleich vielen Feldern an der Spitze werfen, bis nach einer Runde einer vorn liegt (rounds.js).
 //   ANNAHME (nicht gefragt): In den Extra-Runden zählen Treffer weiter auf die Felder wie im Spiel.
+// Wertung (cfg.score, ab 0.11.0, Wunsch des Nutzers vom 16.12.2026): 'fields' zählt gehaltene Felder (wie bisher,
+//   gilt auch, wenn score fehlt). 'points' zählt den Punktwert der gehaltenen Felder: die 20 bringt 20, die 15 bringt 15,
+//   Bull 25 (Entscheidung des Nutzers vom 17.12.2026). Damit sind hohe Zahlen härter umkämpft. Gilt für beide
+//   Spielarten. Erobern, Zurückerobern und das Stechen auf Bull bleiben gleich. Die Wertung steht im Leg (leg.pts),
+//   weil score(leg, p) die config nicht bekommt.
 import { roundsLeg, roundActive, settle } from './rounds.js';
 
 export const WAR_SETS = { cricket: [20, 19, 18, 17, 16, 15, 25], all: [...Array.from({ length: 20 }, (_, i) => i + 1), 25] };
@@ -33,6 +38,11 @@ const unit = (d, cfg) => (cfg.need === 1 && !(cfg.rv >= 1) ? 1 : d.m);
 // Kann p dieses Feld gerade erobern oder zurückerobern? Für Brett und Tastenfeld.
 export const warOpen = (leg, f, p) => leg.owner[f] < 0 || (!leg.locked[f] && leg.owner[f] !== p && leg.window[f].includes(p));
 export const warCount = (leg, p) => Object.values(leg.owner).filter((o) => o === p).length;
+export const warPoints = (cfg) => cfg.score === 'points';
+// Wertung eines Spielers: Felder oder Punktwert der gehaltenen Felder
+export const warScore = (leg, p) => (leg.pts
+  ? Object.entries(leg.owner).reduce((a, [f, o]) => a + (o === p ? Number(f) : 0), 0)
+  : warCount(leg, p));
 export const warRounds = (cfg) => cfg.style === 'rounds';
 const COUNT_LABEL = { marks: 'Marks', hits: 'Treffer' };
 
@@ -40,15 +50,16 @@ export const war = {
   id: 'war',
   title: () => 'War',
   subtitle: (cfg) => `${cfg.set === 'all' ? '1–20 + Bull' : '15–20 + Bull'} · ${warRounds(cfg)
-    ? `${cfg.rounds} Runden · zählt ${COUNT_LABEL[cfg.count] || 'Marks'}` : cfg.need === 1 ? '1 Treffer' : '3 Marks'}`,
+    ? `${cfg.rounds} Runden · zählt ${COUNT_LABEL[cfg.count] || 'Marks'}` : cfg.need === 1 ? '1 Treffer' : '3 Marks'}${warPoints(cfg) ? ' · Punktwert' : ''}`,
   defaults: { set: 'cricket', need: 3, style: 'hold' },
   minPlayers: 2,
 
   initLeg(cfg, n) {
     const fields = warFields(cfg), by = (v) => Object.fromEntries(fields.map((f) => [f, typeof v === 'function' ? v() : v]));
-    if (warRounds(cfg)) return { ...roundsLeg(n, cfg.rounds), owner: by(-1), prog: Array.from({ length: n }, () => by(0)) };
+    const pts = warPoints(cfg);
+    if (warRounds(cfg)) return { ...roundsLeg(n, cfg.rounds), pts, owner: by(-1), prog: Array.from({ length: n }, () => by(0)) };
     return {
-      owner: by(-1), strength: by(0), locked: by(false), window: by(() => []),
+      pts, owner: by(-1), strength: by(0), locked: by(false), window: by(() => []),
       prog: Array.from({ length: n }, () => by(0)),   // Marks je Spieler auf noch freien Feldern
       turnMarks: by(0),                                // Marks des Werfers in dieser Runde auf fremden Feldern
       capturedIn: by(-1),                              // Werfer der Runde, in der das Feld zuletzt erobert wurde
@@ -56,7 +67,7 @@ export const war = {
     };
   },
 
-  score: (leg, p) => warCount(leg, p),
+  score: (leg, p) => warScore(leg, p),
   active: (leg, p) => ('stage' in leg ? roundActive(leg, p) : !leg.tb || (leg.tb.pool.includes(p) && leg.tb.rounds[p] < leg.tb.stage)),
 
   applyDart(leg, p, d, cfg, dartIdx) {
@@ -113,7 +124,7 @@ export const war = {
   turnEnd(leg, p, cfg) {
     if (warRounds(cfg)) {
       leg.rounds[p]++;
-      return settle(leg, (q) => [warCount(leg, q)]);
+      return settle(leg, (q) => [warScore(leg, q)]);
     }
     if (leg.tb) return tiebreakEnd(leg, p);
     for (const f of Object.keys(leg.owner)) {
@@ -124,7 +135,7 @@ export const war = {
     }
     if (!Object.values(leg.locked).every(Boolean)) return null;
     const n = leg.prog.length;
-    const counts = Array.from({ length: n }, (_, q) => warCount(leg, q));
+    const counts = Array.from({ length: n }, (_, q) => warScore(leg, q));
     const best = Math.max(...counts);
     const top = counts.map((c, q) => (c === best ? q : -1)).filter((q) => q >= 0);
     if (top.length === 1) return { winner: top[0] };
@@ -137,7 +148,7 @@ export const war = {
     const hits = darts.filter((x) => x.hit).length;
     return {
       darts: darts.length, hits, hitRate: darts.length ? hits / darts.length : null,
-      fields: warCount(st.leg, p), captures: darts.filter((x) => x.capture !== undefined).length,
+      fields: warCount(st.leg, p), points: warScore(st.leg, p), captures: darts.filter((x) => x.capture !== undefined).length,
     };
   },
 };

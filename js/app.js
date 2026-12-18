@@ -5,16 +5,18 @@ import { lineChart, bindCharts, boardHeatmap, fieldLabel } from './charts.js';
 import { HELP, TERMS } from './help.js';
 import { GROUPS, setupDefaults, gaList } from './modes.js';
 import { TARGETS_MIN, TARGETS_MAX, TARGETS_COUNT } from './rules/gallery.js';
+import { suggestCheckout } from './checkout.js';
+import { botEntry, levelForAvg, clampLevel, avgFor, LEVEL_MIN, LEVEL_MAX } from './bot.js';
 import {
   S, MODES, COLORS, esc, uid, num, pct, day, player, pcolor, pname,
-  dialog, toast, flash, clearFlash, seg, stepper,
+  dialog, toast, flash, clearFlash, seg, stepper, BOT_MARK, isBot, dname,
 } from './ui.js';
 
-export const APP_VERSION = '0.10.0';
+export const APP_VERSION = '0.11.0';
 export const BUILD = 'dev'; // setzt tools/build.mjs beim Deploy
 const BACKUP_DAYS = 7;
 // Alles, was die App außerhalb von IndexedDB ablegt. Zurücksetzen löscht genau diese Schlüssel.
-const LOCAL_KEYS = ['oche.setup', 'oche.statsFilter'];
+const LOCAL_KEYS = ['oche.setup', 'oche.statsFilter', 'oche.prefs'];
 const RESET_WORD = 'LÖSCHEN';
 
 const $app = document.getElementById('app');
@@ -25,6 +27,12 @@ function loadSetup() {
   try { return { ...def, ...JSON.parse(localStorage.getItem(LOCAL_KEYS[0]) || '{}') }; } catch { return def; }
 }
 function saveSetup() { try { localStorage.setItem(LOCAL_KEYS[0], JSON.stringify(S.setup)); } catch { /* nur Komfort */ } }
+// Einstellungen unter „Daten“ (ab 0.11.0): speech = Score-Ansage per Sprachausgabe
+function loadPrefs() {
+  const def = { speech: false };
+  try { return { ...def, ...JSON.parse(localStorage.getItem(LOCAL_KEYS[2]) || '{}') }; } catch { return def; }
+}
+function savePrefs() { try { localStorage.setItem(LOCAL_KEYS[2], JSON.stringify(S.prefs)); } catch { /* nur Komfort */ } }
 // Die eine Stelle, die entscheidet, welche Profile in Auswahllisten erscheinen (Start, Setup, Spieler, Statistik).
 // Archivierte Profile fehlen dort und stehen nur unter „Daten" im Archiv. Ihre Spiele und Kennzahlen bleiben, auch für die Mitspieler.
 const byName = (a, b) => a.name.localeCompare(b.name, 'de');
@@ -52,7 +60,7 @@ function render(quiet = false) {
   let err;
   // Höchstens drei Anläufe: Spiele aus der Prüfung beiseitelegen, dann notfalls das offene Spiel, dann aufgeben.
   for (let i = 0; i < 3; i++) {
-    try { return paint(); } catch (e) {
+    try { paint(); scheduleBot(); return; } catch (e) {
       console.error(e);
       err = e;
       if (!setAside(true, quiet)) break;
@@ -160,14 +168,14 @@ function viewHome() {
       <button class="tile big" data-a="nav" data-v="setup"><span class="t-ico">▶</span><b>Neues Spiel</b><span>X01 · Cricket · ${more} Party- und Trainingsspiele</span></button>
       <button class="tile" data-a="nav" data-v="players"><b>Spieler</b><span>${visiblePlayers().length} ${visiblePlayers().length === 1 ? 'Profil' : 'Profile'}</span></button>
       <button class="tile" data-a="nav" data-v="stats"><b>Statistik</b><span>Averages, Doppel, Trefferquoten</span></button>
-      <button class="tile" data-a="nav" data-v="data"><b>Daten</b><span>Sichern · Archiv · Zurücksetzen</span></button>
+      <button class="tile" data-a="nav" data-v="data"><b>Daten</b><span>Sichern · Einstellungen · Archiv</span></button>
       <button class="tile" data-a="nav" data-v="results"><b>Ergebnisse</b><span>${finished === 1 ? '1 beendetes Spiel' : `${finished} beendete Spiele`}</span></button>
     </nav></div><div class="home-side">
     <section><h3 class="sec">Laufende Spiele</h3>${running.length ? `<div class="list">${running.map((g) => {
       const st = replay(g), ui = MODES[g.mode];
       return `<button class="row" data-a="resume" data-v="${g.id}">
         <span class="r-main">${gameTitle(g)}</span>
-        <span class="r-sub">${g.playerIds.map((id, i) => `<i style="--pc:${player(id).color}">${esc(player(id).name)} ${ui.homeScore(st, i)}</i>`).join(' · ')}</span>
+        <span class="r-sub">${g.playerIds.map((id, i) => `<i style="--pc:${player(id).color}">${esc(dname(player(id)))} ${ui.homeScore(st, i)}</i>`).join(' · ')}</span>
         <span class="r-go">Fortsetzen ›</span></button>`;
     }).join('')}</div>` : '<p class="muted">Kein Spiel offen. Beendete Spiele stehen unter „Ergebnisse".</p>'}</section>
     </div><footer class="foot">Version ${APP_VERSION} · Build ${BUILD}</footer>
@@ -179,7 +187,7 @@ function resultLine(g) {
   const st = replayCached(g);
   const multi = st.cfg.sets > 1 || st.cfg.legs > 1;
   const won = (p) => (st.cfg.sets > 1 ? st.sets[p] : st.legResults.filter((r) => r.winner === p).length);
-  return g.playerIds.map((id, p) => `<i style="--pc:${player(id).color}" class="${id === g.winnerId ? 'win' : ''}">${esc(player(id).name)}${multi ? ` <b>${won(p)}</b>` : id === g.winnerId && g.playerIds.length > 1 ? ' ✓' : ''}</i>`).join(' · ');
+  return g.playerIds.map((id, p) => `<i style="--pc:${player(id).color}" class="${id === g.winnerId ? 'win' : ''}">${esc(dname(player(id)))}${multi ? ` <b>${won(p)}</b>` : id === g.winnerId && g.playerIds.length > 1 ? ' ✓' : ''}</i>`).join(' · ');
 }
 function viewResults() {
   const list = S.games.filter((g) => g.status === 'finished').sort((a, b) => b.finishedAt - a.finishedAt);
@@ -194,21 +202,35 @@ function viewResults() {
   </main>`;
 }
 
+const botText = (p) => `Bot · Stärke ${p.bot.level}${p.bot.adapt ? ' · passt sich an' : ''}`;
+// Regler für die Bot-Stärke mit Anzeige des Averages, der zur Stufe gehört (bot.js, avgFor)
+const levelSlider = (v) => `<label class="lvl"><span>Stärke <b data-out="level">${v}</b> <small data-out="avg">Average ≈ ${Math.round(avgFor(v))}</small></span>
+  <input type="range" name="level" min="${LEVEL_MIN}" max="${LEVEL_MAX}" value="${v}" data-input="botLevel"></label>
+  <p class="muted small">1 trifft wie ein blutiger Anfänger, 100 wirft auf Weltmeisterniveau.</p>`;
+const adaptBox = (on) => `<label class="check"><input type="checkbox" name="adapt" ${on ? 'checked' : ''}> Passt sich an: startet mit dem X01-Average der Gegner aus ihren letzten ${ADAPT_GAMES} Spielen</label>`;
+
 function viewPlayers() {
   const list = visiblePlayers();
   const count = (id) => S.games.filter((g) => g.playerIds.includes(id)).length;
   const games = (n) => (n === 1 ? '1 Spiel' : `${n} Spiele`);
   return `${topbar('Spieler')}<main class="page players">
-    <form class="card add-player" data-form="addPlayer">
+    <div class="add-forms"><form class="card add-player" data-form="addPlayer">
       <input name="name" placeholder="Name" maxlength="24" autocomplete="off" required>
       ${swatches(S.newColor, 'pickColor')}
       <button class="btn primary">Anlegen</button>
     </form>
+    <form class="card add-bot" data-form="addBot">
+      <h3>${BOT_MARK} Neuer Bot</h3>
+      <input name="name" placeholder="Name, z. B. Bot ${S.newBotLevel}" maxlength="24" autocomplete="off">
+      ${levelSlider(S.newBotLevel)}
+      ${adaptBox(false)}
+      <button class="btn primary">Bot anlegen</button>
+    </form></div>
     <div class="list cols">${list.map((p) => {
       const n = count(p.id);
-      return `<div class="row static">
-      <span class="dot" style="--pc:${p.color}"></span><span class="r-main">${esc(p.name)}</span>
-      <span class="r-sub">${games(n)}</span>
+      return `<div class="row static ${isBot(p) ? 'bot' : ''}">
+      <span class="dot" style="--pc:${p.color}"></span><span class="r-main">${isBot(p) ? `<b class="botm">${BOT_MARK}</b> ` : ''}${esc(p.name)}</span>
+      <span class="r-sub">${isBot(p) ? botText(p) + ' · ' : ''}${games(n)}</span>
       <span class="r-actions"><button class="btn sm" data-a="editPlayer" data-v="${p.id}">Bearbeiten</button>
       <button class="btn sm ghost" data-a="removePlayer" data-v="${p.id}">${n ? 'Archivieren' : 'Löschen'}</button></span></div>`;
     }).join('') || '<p class="muted">Noch keine Spieler. Leg oben das erste Profil an.</p>'}</div>
@@ -241,7 +263,7 @@ function viewSetup() {
     <section class="card"><label>Spieler <small>in Wurfreihenfolge antippen${maxP < Infinity ? ` · höchstens ${maxP}` : ''}</small></label>
       <div class="chips">${visiblePlayers().map((p) => {
         const i = s.players.indexOf(p.id);
-        return `<button class="chip ${i >= 0 ? 'on' : ''}" style="--pc:${p.color}" data-a="togglePlayer" data-v="${p.id}">${i >= 0 ? `<em>${i + 1}</em>` : ''}${esc(p.name)}</button>`;
+        return `<button class="chip ${i >= 0 ? 'on' : ''} ${isBot(p) ? 'bot' : ''}" style="--pc:${p.color}" data-a="togglePlayer" data-v="${p.id}">${i >= 0 ? `<em>${i + 1}</em>` : ''}${isBot(p) ? `<b class="botm">${BOT_MARK}</b>` : ''}${esc(p.name)}${isBot(p) ? `<small>${botChipLevel(p, s.players)}</small>` : ''}</button>`;
       }).join('')}<button class="chip add" data-a="quickPlayer">+ Neuer Spieler</button></div></section>
     <button class="btn primary xl" data-a="start" ${n >= minP && n <= maxP && !ui.setupCheck?.(s) ? '' : 'disabled'}>Spiel starten</button>
     ${why ? `<p class="muted hint center">${why}</p>` : ''}</div>
@@ -278,39 +300,45 @@ function keypad(st) {
   const nums = ui.nums ? ui.nums(st) : Array.from({ length: 20 }, (_, i) => i + 1);
   // Taste „Fertig“ nur, wenn die Regel in dieser Einstellung je aufhören lässt. Sonst wäre sie immer gesperrt.
   const stops = Boolean(st.rule.canStop) && (!st.rule.stops || st.rule.stops(st.cfg));
-  return `<section class="pad ${m === 2 ? 'mode-d' : m === 3 ? 'mode-t' : ''} ${nums.length < 20 ? 'cricket' : ''}">
-    <div class="mods ${stops ? 'three' : ''}"><button class="mod d ${m === 2 ? 'on' : ''}${hint(2)}" data-a="mult" data-v="2">Double</button>
-      <button class="mod t ${m === 3 ? 'on' : ''}${hint(3)}" data-a="mult" data-v="3">Triple</button>
-      ${stops ? `<button class="mod stop" data-a="stop" ${canStop(st) ? '' : 'disabled'}>${ui.stopLabel ? ui.stopLabel(st) : 'Fertig'}</button>` : ''}</div>
-    <div class="nums">${nums.map((n) => `<button class="key${tgt(n)}" data-a="dart" data-v="${n}">${n}</button>`).join('')}</div>
-    <div class="bottom"><button class="key miss" data-a="dart" data-v="0">Daneben</button>
-      <button class="key bull25${tgt(25)}" data-a="dart" data-v="25">25</button>
-      <button class="key bull${tgt(25)}" data-a="bull">Bull</button>
+  // Bot am Zug: Tasten gesperrt, nur Zurück und Pause. Der Bot wirft von selbst (scheduleBot).
+  const bot = !st.finished && botLevel(st.current) != null;
+  const off = bot ? ' disabled' : '';
+  return `<section class="pad ${m === 2 ? 'mode-d' : m === 3 ? 'mode-t' : ''} ${nums.length < 20 ? 'cricket' : ''} ${bot ? 'bot-turn' : ''}">
+    ${bot ? `<div class="bot-bar" style="--pc:${pcolor(st.current)}"><span>${BOT_MARK} <b>${esc(player(S.game.playerIds[st.current]).name)}</b> ${S.botPaused ? 'pausiert' : 'wirft …'} <small>Stärke ${botLevel(st.current)}</small></span>
+      <button class="btn sm" data-a="botPause">${S.botPaused ? 'Weiter' : 'Pause'}</button></div>` : ''}
+    <div class="mods ${stops ? 'three' : ''}"><button class="mod d ${m === 2 ? 'on' : ''}${hint(2)}" data-a="mult" data-v="2"${off}>Double</button>
+      <button class="mod t ${m === 3 ? 'on' : ''}${hint(3)}" data-a="mult" data-v="3"${off}>Triple</button>
+      ${stops ? `<button class="mod stop" data-a="stop" ${canStop(st) && !bot ? '' : 'disabled'}>${ui.stopLabel ? ui.stopLabel(st) : 'Fertig'}</button>` : ''}</div>
+    <div class="nums">${nums.map((n) => `<button class="key${tgt(n)}" data-a="dart" data-v="${n}"${off}>${n}</button>`).join('')}</div>
+    <div class="bottom"><button class="key miss" data-a="dart" data-v="0"${off}>Daneben</button>
+      <button class="key bull25${tgt(25)}" data-a="dart" data-v="25"${off}>25</button>
+      <button class="key bull${tgt(25)}" data-a="bull"${off}>Bull</button>
       <button class="key undo" data-a="undo" ${S.game.darts.length ? '' : 'disabled'} aria-label="Rückgängig">↶</button></div>
   </section>`;
 }
 
+const overlayOpen = (st) => { const ev = st.lastEvent; return Boolean(ev && ['leg', 'set', 'match'].includes(ev.type) && S.overlaySeen !== S.game.darts.length); };
 function overlay(st) {
   const ev = st.lastEvent;
-  if (!ev || !['leg', 'set', 'match'].includes(ev.type) || S.overlaySeen === S.game.darts.length) return '';
+  if (!overlayOpen(st)) return '';
   const ui = MODES[st.rule.id];
   const pl = player(S.game.playerIds[ev.p]);
   const co = ui.overlaySub ? ui.overlaySub(st, ev) : '';
   const verb = st.n === 1 ? 'beendet' : 'gewonnen'; // allein gibt es keinen Gegner, das Leg ist nur zu Ende
   if (ev.type !== 'match') {
     return `<div class="overlay"><div class="ov-card" style="--pc:${pl.color}">
-      <p class="ov-kicker">${ev.type === 'set' ? 'Set' : 'Leg'} ${verb}</p><h2>${esc(pl.name)}</h2>${co}
+      <p class="ov-kicker">${ev.type === 'set' ? 'Set' : 'Leg'} ${verb}</p><h2>${esc(dname(pl))}</h2>${co}
       <div class="ov-btns"><button class="btn" data-a="undo">Rückgängig</button><button class="btn primary" data-a="dismiss">Nächstes Leg</button></div></div></div>`;
   }
-  const [colHead, colVal] = ui.col;
+  const [colHead, colVal] = typeof ui.col === 'function' ? ui.col(st) : ui.col;
   const rows = S.game.playerIds.map((id, p) => {
     const ml = matchLine(st, p);
-    return `<tr><td><span class="dot" style="--pc:${player(id).color}"></span>${esc(player(id).name)}</td>
+    return `<tr><td><span class="dot" style="--pc:${player(id).color}"></span>${esc(dname(player(id)))}</td>
       <td>${st.cfg.sets > 1 ? st.sets[p] : st.legResults.filter((r) => r.winner === p).length}</td>
       <td>${colVal(ml)}</td><td>${ml.darts}</td></tr>`;
   }).join('');
   return `<div class="overlay"><div class="ov-card match" style="--pc:${pl.color}">
-    <p class="ov-kicker">Match ${verb}</p><h2>${esc(pl.name)}</h2>${co}
+    <p class="ov-kicker">Match ${verb}</p><h2>${esc(dname(pl))}</h2>${co}
     <table class="ov-table"><tr><th></th><th>${st.cfg.sets > 1 ? 'Sets' : 'Legs'}</th><th>${colHead}</th><th>Darts</th></tr>${rows}</table>
     <div class="ov-btns"><button class="btn" data-a="undo">Rückgängig</button><button class="btn" data-a="nav" data-v="home">Menü</button>
     <button class="btn primary" data-a="rematch">Revanche</button></div></div></div>`;
@@ -373,7 +401,7 @@ function gamesSection(games) {
   return `<h3 class="sec">Spiele <small>${list.length} im Filter${off ? `, ${off} nicht gewertet` : ''}</small></h3>
     <div class="list games-list">${shown.map((g) => `<div class="row static ${g.excluded ? 'excluded' : ''}">
       <span class="r-main">${gameTitle(g)}</span>
-      <span class="r-sub">${g.playerIds.map((id) => `<i style="--pc:${player(id).color}" class="${id === g.winnerId ? 'win' : ''}">${esc(player(id).name)}</i>`).join(' · ')}
+      <span class="r-sub">${g.playerIds.map((id) => `<i style="--pc:${player(id).color}" class="${id === g.winnerId ? 'win' : ''}">${esc(dname(player(id)))}</i>`).join(' · ')}
         <em>${day(gameTime(g))}${g.status === 'active' ? ' · läuft' : ''}${g.excluded ? ' · nicht gewertet' : ''}</em></span>
       <span class="r-actions"><button class="btn sm ${g.excluded ? 'primary' : 'ghost'}" data-a="toggleExclude" data-v="${g.id}">${g.excluded ? 'Wieder werten' : 'Nicht werten'}</button></span></div>`).join('')}</div>
     ${list.length > shown.length || S.allGames ? `<button class="btn sm ghost more" data-a="allGames">${S.allGames ? 'Weniger zeigen' : `Alle ${list.length} zeigen`}</button>` : ''}`;
@@ -416,10 +444,17 @@ const STATS_H = {
 // Gesamtbilanz über alle Modi im Filter. Gleiche Zähler wie matchTiles: Sieg und Niederlage nur gegen Gegner,
 // Spiele allein getrennt. Nur beendete Spiele zählen. Bei einem einzelnen Modus im Filter stünde hier dasselbe
 // wie in dessen Abschnitt, die Bilanz erscheint deshalb nur bei „Alle Spiele“.
-function totalsSection(R) {
+// Gegen Bots (ab 0.11.0): beendete, gewertete Spiele mit mindestens einem Bot unter den Gegnern
+function botRecord(games, id) {
+  const list = games.filter((g) => g.status === 'finished' && !g.excluded && g.playerIds.length > 1
+    && g.playerIds.some((q) => q !== id && isBot(player(q))));
+  return { n: list.length, won: list.filter((g) => g.winnerId === id).length };
+}
+function totalsSection(R, games) {
   const all = Object.keys(MODES).map((m) => R[m]);
   const sum = (k) => all.reduce((a, x) => a + x[k], 0);
   const matches = sum('matches'), won = sum('won'), solo = sum('solo');
+  const vb = isBot(player(S.statsFor)) ? { n: 0 } : botRecord(games, S.statsFor);
   if (!matches && !solo) return '';
   return `<section class="mstats"><h3 class="sec">Gesamtbilanz <small>alle Spiele im Filter</small></h3><div class="stats">
     ${tile('Gespielt', matches, 'Matches mit Gegner')}
@@ -427,6 +462,7 @@ function totalsSection(R) {
     ${tile('Verloren', matches - won)}
     ${tile('Siegquote', pct(matches ? won / matches : null))}
     ${solo ? tile('Solo-Spiele', solo, 'ohne Sieg-Wertung') : ''}
+    ${vb.n ? tile(`Gegen Bots ${BOT_MARK}`, `${vb.won} / ${vb.n}`, 'gewonnen, in „Gespielt“ enthalten') : ''}
   </div></section>`;
 }
 
@@ -438,7 +474,7 @@ function viewStats() {
   const playerGames = S.games.filter((g) => g.playerIds.includes(S.statsFor));
   const games = filterGames(playerGames, F);
   const head = `${topbar('Statistik')}<main class="page" style="--pc:${player(S.statsFor).color}">
-    <div class="chips">${list.map((p) => `<button class="chip ${p.id === S.statsFor ? 'on' : ''}" style="--pc:${p.color}" data-a="statsFor" data-v="${p.id}">${esc(p.name)}</button>`).join('')}</div>
+    <div class="chips">${list.map((p) => `<button class="chip ${p.id === S.statsFor ? 'on' : ''}" style="--pc:${p.color}" data-a="statsFor" data-v="${p.id}">${isBot(p) ? `<b class="botm">${BOT_MARK}</b>` : ''}${esc(p.name)}</button>`).join('')}</div>
     ${filterBar(playerGames)}`;
   if (!games.some((g) => hasPlay(g, S.statsFor))) {
     const any = games.some((g) => hasDarts(g, S.statsFor));
@@ -448,7 +484,7 @@ function viewStats() {
   // Abschnitt zeigen, wenn der Filter genau diesen Modus wählt, oder bei „Alle", sobald es Darts gibt
   const show = (id) => F.mode === id || (id === 'x01' && /^\d+$/.test(F.mode)) || (F.mode === 'all' && R[id].darts > 0);
   return `${head}
-    ${F.mode === 'all' ? totalsSection(R) : ''}
+    ${F.mode === 'all' ? totalsSection(R, games) : ''}
     ${Object.entries(MODES).filter(([m]) => show(m)).map(([m, u]) => `<section class="mstats"><h3 class="sec">${esc(u.label)}</h3>${u.stats(R[m], STATS_H)}</section>`).join('')}
     ${heatSection(R.board)}
     ${gamesSection(games)}
@@ -488,9 +524,10 @@ function brokenCard() {
 
 function viewData() {
   const finished = S.games.filter((g) => g.status === 'finished').length;
-  const persistText = S.persisted === true ? 'Dauerhaft. Android räumt die Daten nicht bei Speichermangel.'
-    : S.persisted === false ? 'Nicht dauerhaft. Android darf die Daten bei Speichermangel löschen. Installiere die App auf dem Startbildschirm, dann gewährt Chrome den dauerhaften Speicher meist automatisch.'
-    : 'Unbekannt.';
+  // Speicher-Karte nur als Warnung (ab 0.11.0, Frage des Nutzers, ob sie nötig ist): Die App fragt beim Start
+  // ohnehin nach dauerhaftem Speicher (boot, requestPersistence). Ist er gewährt, sagt die Karte nichts Nützliches.
+  // Nicht gewährt heißt: Android darf die Daten bei Speichermangel löschen. Das muss sichtbar bleiben.
+  const storageCard = S.persisted === false ? `<section class="card"><h3>Speicher nicht dauerhaft</h3><p>Android darf die Daten bei Speichermangel löschen. Installiere die App auf dem Startbildschirm, dann gewährt Chrome den dauerhaften Speicher meist automatisch. Bis dahin: regelmäßig sichern.</p></section>` : '';
   return `${topbar('Daten')}<main class="page">
     <section class="card">
       <h3>Sichern</h3>
@@ -504,9 +541,15 @@ function viewData() {
       <p>Auf dem neuen Tablet die App installieren, hier die Sicherungsdatei wählen (.txt aus „Teilen" oder .json aus „Als Datei speichern"). Vorhandene Daten bleiben erhalten. Gleiche Spiele werden nicht doppelt angelegt.</p>
       <label class="btn file">Sicherung importieren<input type="file" accept="application/json,.json,text/plain,.txt" data-change="import" hidden></label>
     </section>
+    <section class="card">
+      <h3>Einstellungen</h3>
+      <label class="check"><input type="checkbox" data-change="speech" ${S.prefs.speech ? 'checked' : ''}> Score-Ansage per Sprachausgabe</label>
+      <p class="muted">Sagt nach jeder Aufnahme die Punkte an (X01, Count-Up, Knockout, High / Low, Gotcha), in X01 dazu den Rest, wenn er sich auschecken lässt, und in den anderen Spielen Ereignisse wie Bust oder Erobert. Es spricht die deutsche Stimme des Tablets.</p>
+      <div class="btn-row"><button class="btn sm" data-a="speechTest">Stimme testen</button></div>
+    </section>
     ${archiveCard()}
     ${brokenCard()}
-    <section class="card"><h3>Speicher</h3><p class="muted">${persistText}</p></section>
+    ${storageCard}
     <section class="card danger-zone">
       <h3>Zurücksetzen</h3>
       <p>Löscht alle Spieler, Spiele und Einstellungen auf diesem Tablet. Danach startet Oche wie neu installiert. Eine Sicherung, die du danach importierst, holt alles zurück.</p>
@@ -538,10 +581,16 @@ function saveGame() {
 }
 
 // Ereignis des letzten Darts oder der letzten Aufnahme als Flash. Gilt für Darts und für „Fertig".
+// Ereignis als Flash und, wenn eingeschaltet, als Ansage
 function announce() {
+  let said = '';
+  announceFlash((t, c) => { said = t; flash(t, c); });
+  speak(speechFor(S.st, said));
+}
+function announceFlash(fl) {
   const ev = S.st.lastEvent, de = S.st.dartEvent;
   const name = (p) => pname(p);
-  if (ev?.type === 'tiebreak') return flash('STECHEN', 'ton');
+  if (ev?.type === 'tiebreak') return fl('STECHEN', 'ton');
   if (de) {
     const msg = {
       shanghai: ['SHANGHAI', 'max'],
@@ -560,20 +609,20 @@ function announce() {
       void: ['ZÄHLT NICHT', 'bust msg'],
       foul: [`FOUL +${de.info.foul}${de.info.foulTo >= 0 ? ' ' + name(de.info.foulTo) : ''}`, 'bust msg'],
     }[de.type];
-    if (msg && !(de.type === 'match' && ev)) return flash(...msg);
+    if (msg && !(de.type === 'match' && ev)) return fl(...msg);
   }
   if (!ev) return;
-  if (ev.type === 'bust') return flash('BUST', 'bust');
-  if (ev.type === 'strike') return flash('STRICH', 'bust msg');
-  if (ev.type === 'life') return flash('−1 LEBEN', 'bust msg');
-  if (ev.type === 'lifeback') return flash('+1 LEBEN', 'max msg');
-  if (ev.type === 'out') return flash(`${name(ev.turn.p)} raus`, 'bust msg');
-  if (ev.type === 'halved') return flash('HALBIERT', 'bust msg');
-  if (ev.type === 'back') return flash('ZURÜCK', 'bust msg');
-  if (ev.type === 'swap') return flash('ROLLENTAUSCH', 'ton msg');
+  if (ev.type === 'bust') return fl('BUST', 'bust');
+  if (ev.type === 'strike') return fl('STRICH', 'bust msg');
+  if (ev.type === 'life') return fl('−1 LEBEN', 'bust msg');
+  if (ev.type === 'lifeback') return fl('+1 LEBEN', 'max msg');
+  if (ev.type === 'out') return fl(`${name(ev.turn.p)} raus`, 'bust msg');
+  if (ev.type === 'halved') return fl('HALBIERT', 'bust msg');
+  if (ev.type === 'back') return fl('ZURÜCK', 'bust msg');
+  if (ev.type === 'swap') return fl('ROLLENTAUSCH', 'ton msg');
   if (ev.type === 'turn' && S.st.rule.id === 'x01') {
-    if (ev.turn.points === 180) flash('180', 'max');
-    else if (ev.turn.points >= 100) flash(String(ev.turn.points), 'ton');
+    if (ev.turn.points === 180) fl('180', 'max');
+    else if (ev.turn.points >= 100) fl(String(ev.turn.points), 'ton');
   }
 }
 
@@ -594,8 +643,9 @@ function addEntry(entry) {
 // Vorgewählter Multiplikator für den nächsten Dart (modes.js, pre). Ohne Vorwahl Single.
 const preMult = () => (S.st && !S.st.finished && MODES[S.game.mode].pre?.(S.st)) || 1;
 
-function throwDart(s, mOverride) {
+function throwDart(s, mOverride, byBot = false) {
   if (!S.game || S.st.finished) return;
+  if (!byBot && botLevel(S.st.current) != null) return; // Tasten sind gesperrt, doppelt hält besser
   // Die Taste 25 gibt immer 25, Bull hat eine eigene Taste (mOverride 2). Bis 0.9.0 machte Double oder Triple
   // aus 25 ein Bull. Mit der Vorwahl (ab 0.10.0) wäre ein Treffer auf 25 dann still als Bull gezählt worden.
   const m = mOverride || (s === 0 || s === 25 ? 1 : S.mult);
@@ -611,6 +661,11 @@ function throwDart(s, mOverride) {
 
 function startGame(mode, config, playerIds) {
   const now = Date.now();
+  // Bot-Stärke je Spieler für dieses Spiel festhalten (null = Mensch). Revanche rechnet neu (Reihenfolge, Anpassen).
+  const levels = playerIds.map((id) => { const pl = player(id); return pl.bot ? startLevel(pl, playerIds) : null; });
+  config = { ...config };
+  delete config.botLevels;
+  if (levels.some((v) => v != null)) config.botLevels = levels;
   // Erst die modusspezifische Vorbereitung, dann seed und Zufallswerte des ersten Legs (engine.js, draw)
   const prepare = MODES[mode].prepare;
   const cfg = prepareConfig(mode, prepare ? prepare(config, playerIds.length) : config, playerIds.length);
@@ -623,6 +678,7 @@ function startGame(mode, config, playerIds) {
 function openGame(g) {
   S.game = g;
   S.call = null;
+  S.botPaused = false;
   S.overlaySeen = g.darts.length;
   recompute();
   S.mult = preMult();
@@ -630,6 +686,97 @@ function openGame(g) {
   S.view = 'game';
   render();
   wake(true);
+}
+
+// ---------- Bots (ab 0.11.0) ----------
+const ADAPT_GAMES = 10;
+const BOT_DELAY = { first: 1100, next: 750 };
+
+// Stärke des Spielers p im offenen Spiel, null für Menschen. Gilt die im Spiel festgehaltene Stufe, sonst die des Profils.
+function botLevel(p) {
+  const pl = player(S.game?.playerIds[p]);
+  if (!pl.bot) return null;
+  return clampLevel(S.game.config.botLevels?.[p] ?? pl.bot.level);
+}
+
+// „Passt sich an“: X01-Average der menschlichen Gegner aus ihren letzten ADAPT_GAMES beendeten, gewerteten Spielen,
+// über alle Gegner gemittelt. Ohne solche Spiele null, dann gilt die eingestellte Stärke.
+function adaptAvg(playerIds) {
+  const avgs = [];
+  for (const id of playerIds) {
+    if (isBot(player(id))) continue;
+    S.games.filter((g) => g.mode === 'x01' && g.status === 'finished' && !g.excluded && g.playerIds.includes(id))
+      .sort((a, b) => b.finishedAt - a.finishedAt).slice(0, ADAPT_GAMES)
+      .forEach((g) => { const ml = matchLine(replayCached(g), g.playerIds.indexOf(id)); if (ml.darts) avgs.push(ml.avg); });
+  }
+  return avgs.length ? avgs.reduce((a, b) => a + b, 0) / avgs.length : null;
+}
+function startLevel(pl, playerIds) {
+  if (!pl.bot.adapt) return clampLevel(pl.bot.level);
+  const avg = adaptAvg(playerIds);
+  return avg == null ? clampLevel(pl.bot.level) : levelForAvg(avg);
+}
+// Anzeige im Setup: feste Stufe oder die Stufe, mit der der Bot jetzt starten würde
+function botChipLevel(pl, ids) {
+  if (!pl.bot.adapt) return String(pl.bot.level);
+  return '≈ ' + startLevel(pl, ids.includes(pl.id) ? ids : [...ids, pl.id]);
+}
+
+let botTimer = null;
+// Nach jedem Zeichnen: Ist ein Bot am Zug und nichts im Weg (Leg-Übersicht, Pause, andere Ansicht), wirft er.
+function scheduleBot() {
+  clearTimeout(botTimer);
+  botTimer = null;
+  const st = S.st;
+  if (S.view !== 'game' || !S.game || !st || st.finished || S.botPaused || overlayOpen(st)) return;
+  if (botLevel(st.current) == null) return;
+  botTimer = setTimeout(botStep, st.turn?.darts.length ? BOT_DELAY.next : BOT_DELAY.first);
+}
+function botStep() {
+  botTimer = null;
+  if (S.view !== 'game' || !S.game || S.st.finished || S.botPaused) return;
+  // Offener Dialog oder App im Hintergrund: später noch einmal
+  if (document.querySelector('dialog[open]') || document.hidden) { botTimer = setTimeout(botStep, 600); return; }
+  const lvl = botLevel(S.st.current);
+  if (lvl == null || overlayOpen(S.st)) return;
+  const e = botEntry(S.st, lvl, { canStop: canStop(S.st) });
+  if (e.stop) { A.stop(true); return; }
+  S.call = e.call ?? null;
+  throwDart(e.s, e.m, true);
+}
+
+// Score-Ansage (ab 0.11.0, Einstellung unter „Daten“). Deutsche Stimme des Geräts, falls vorhanden.
+function speak(text) {
+  if (!S.prefs?.speech || !text || !('speechSynthesis' in window)) return;
+  try {
+    const u = new SpeechSynthesisUtterance(text);
+    u.lang = 'de-DE';
+    speechSynthesis.cancel();
+    speechSynthesis.speak(u);
+  } catch { /* Ansage ist Komfort */ }
+}
+const POINT_MODES = new Set(['x01', 'countup', 'knockout', 'highlow', 'gotcha']);
+const plainName = (p) => player(S.game.playerIds[p]).name;
+// Was nach einem Dart oder einer Aufnahme angesagt wird. flashText ist der Text des Flash (announce).
+function speechFor(st, flashText) {
+  const ev = st.lastEvent;
+  if (ev && ['leg', 'set', 'match'].includes(ev.type)) {
+    if (st.n === 1) return 'Leg beendet';
+    return `${plainName(ev.p)} gewinnt ${ev.type === 'match' ? 'das Match' : ev.type === 'set' ? 'den Satz' : 'das Leg'}`;
+  }
+  const parts = [];
+  if (ev && (ev.type === 'turn' || ev.type === 'bust') && POINT_MODES.has(st.rule.id)) {
+    parts.push(ev.type === 'bust' || ev.turn.bust ? 'Bust' : ev.turn.points ? String(ev.turn.points) : 'Keine Punkte');
+    if (st.rule.id === 'x01' && st.turn) {
+      const q = st.current, rem = st.leg.rem[q];
+      if (st.leg.opened[q] && rem <= 170 && suggestCheckout(rem, 3, st.cfg.out)) {
+        parts.push(botLevel(q) != null ? `${plainName(q)} braucht ${rem}` : `${plainName(q)}, du brauchst ${rem}`);
+      }
+    }
+  } else if (flashText) {
+    parts.push(flashText === flashText.toUpperCase() ? flashText[0] + flashText.slice(1).toLowerCase() : flashText);
+  }
+  return parts.join('. ');
 }
 
 // Zustand zuerst im Arbeitsspeicher ändern, dann das Speichern anstoßen, dann zeichnen. Gewartet wird nicht:
@@ -650,9 +797,9 @@ function setFlag(store, obj, key, on) {
 
 // Ohne Farbe bekommt das Profil die nächste freie (nextColor). Bis 0.9.0 vergab „+ Neuer Spieler“ im Setup
 // die Farbe per Zähler und traf damit oft eine Farbe, die schon ein sichtbares Profil trug.
-function addPlayer(name, color = nextColor()) {
+function addPlayer(name, color = nextColor(), bot = null) {
   const now = Date.now();
-  const p = { id: uid(), name, color, archived: false, createdAt: now, updatedAt: now };
+  const p = { id: uid(), name, color, archived: false, createdAt: now, updatedAt: now, ...(bot ? { bot } : {}) };
   S.players.push(p);
   persist('players', p);
   S.newColor = nextColor();
@@ -732,9 +879,11 @@ const A = {
   editPlayer: async (id) => {
     const p = player(id);
     S.editColor = p.color;
-    const r = await dialog({ title: 'Spieler bearbeiten', cls: 'edit-player', html: swatches(p.color, 'pickEditColor'), input: p.name, buttons: [{ label: 'Abbrechen', value: 'x' }, { label: 'Speichern', value: 'ok', primary: true }] });
+    const extra = p.bot ? levelSlider(p.bot.level) + adaptBox(p.bot.adapt) : '';
+    const r = await dialog({ title: p.bot ? 'Bot bearbeiten' : 'Spieler bearbeiten', cls: 'edit-player', html: swatches(p.color, 'pickEditColor') + extra, input: p.name, buttons: [{ label: 'Abbrechen', value: 'x' }, { label: 'Speichern', value: 'ok', primary: true }] });
     if (r.btn !== 'ok' || !r.value) return;
     p.name = r.value; p.color = S.editColor; p.updatedAt = Date.now();
+    if (p.bot) p.bot = { level: clampLevel(r.fields.level), adapt: Boolean(r.fields.adapt) };
     persist('players', p); S.newColor = nextColor(); render();
   },
   // Profil mit Spielen: archivieren (umkehrbar, alle Spiele bleiben, auch für Mitspieler).
@@ -799,8 +948,9 @@ const A = {
   dart: (v) => throwDart(Number(v)),
   bull: () => throwDart(25, 2),
   // „Fertig" bzw. „Passen": Aufnahme vor dem dritten Dart beenden (Golf, Follow the Leader). Gespeichert als Stopp-Eintrag.
-  stop: () => {
+  stop: (byBot) => {
     if (!S.game || !canStop(S.st)) return;
+    if (byBot !== true && botLevel(S.st.current) != null) return;
     if (!addEntry({ s: 0, m: 0, stop: true, t: Date.now() })) return;
     S.mult = preMult();
     saveGame();
@@ -813,16 +963,21 @@ const A = {
     if (r.btn !== 'ok') return;
     dialog({ title: `${pname(p)}, deine Zahl`, html: `<p class="peek-num" style="--pc:${pcolor(p)}">${S.st.cfg.numbers[p]}</p>`, buttons: [{ label: 'Verdecken', value: 'ok', primary: true }] });
   },
+  // Zurück nimmt den letzten Eintrag eines Menschen zurück und mit ihm die Bot-Darts danach (ab 0.11.0).
+  // Nach dem Entfernen ist der Werfer des entfernten Eintrags wieder am Zug, daran erkennt die Schleife ihn.
+  // Spielen nur Bots, geht es Eintrag für Eintrag.
   undo: () => {
     if (!S.game.darts.length) return;
-    S.game.darts.pop();
+    const humans = S.game.playerIds.some((_, p) => botLevel(p) == null);
+    do { S.game.darts.pop(); recompute(); } while (humans && S.game.darts.length && botLevel(S.st.current) != null);
     S.call = null;
     S.overlaySeen = S.game.darts.length;
-    recompute();
     S.mult = preMult();
     saveGame();
   },
   dismiss: () => { S.overlaySeen = S.game.darts.length; render(); },
+  botPause: () => { S.botPaused = !S.botPaused; render(); },
+  speechTest: () => { const was = S.prefs.speech; S.prefs.speech = true; speak('Hundertachtzig'); S.prefs.speech = was; },
   gameMenu: async () => {
     const r = await dialog({
       title: 'Spiel', text: 'Das Spiel ist nach jedem Dart gespeichert und lässt sich jederzeit fortsetzen.',
@@ -889,6 +1044,7 @@ const A = {
       Object.assign(S, { game: null, st: null, statsFor: null, heatSel: null, allGames: false, allResults: false });
       S.setup = loadSetup();
       S.statsFilter = loadStatsFilter();
+      S.prefs = loadPrefs();
       await loadAll();
       S.view = 'home';
       render();
@@ -910,6 +1066,14 @@ document.addEventListener('click', (e) => {
 });
 
 document.addEventListener('submit', async (e) => {
+  if (e.target.dataset.form === 'addBot') {
+    e.preventDefault();
+    const f = e.target, level = clampLevel(f.level.value);
+    addPlayer(f.name.value.trim() || `Bot ${level}`, nextColor(), { level, adapt: f.adapt.checked });
+    S.newBotLevel = level;
+    render();
+    return;
+  }
   if (e.target.dataset.form !== 'addPlayer') return;
   e.preventDefault();
   const name = e.target.name.value.trim();
@@ -918,8 +1082,18 @@ document.addEventListener('submit', async (e) => {
   render();
 });
 
+// Regler der Bot-Stärke: Anzeige mitführen, ohne neu zu zeichnen (sonst risse das Ziehen ab)
+document.addEventListener('input', (e) => {
+  if (e.target.dataset.input !== 'botLevel') return;
+  const v = clampLevel(e.target.value), box = e.target.closest('form, .dlg');
+  box.querySelector('[data-out="level"]').textContent = v;
+  box.querySelector('[data-out="avg"]').textContent = `Average ≈ ${Math.round(avgFor(v))}`;
+  if (e.target.closest('.add-bot')) S.newBotLevel = v;
+});
+
 document.addEventListener('change', async (e) => {
   const what = e.target.dataset.change;
+  if (what === 'speech') { S.prefs.speech = e.target.checked; savePrefs(); if (S.prefs.speech) speak('Ansage an'); render(); return; }
   if (what === 'statsMode') { S.statsFilter.mode = e.target.value; saveStatsFilter(); render(); return; }
   if (what === 'statsFrom' || what === 'statsTo') {
     if (e.target.value) S.statsFilter[what === 'statsFrom' ? 'from' : 'to'] = e.target.value;
@@ -963,6 +1137,7 @@ async function loadAll() {
 
 async function boot() {
   S.setup = loadSetup();
+  S.prefs = loadPrefs();
   S.statsFilter = loadStatsFilter();
   try {
     await loadAll();

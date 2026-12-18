@@ -26,7 +26,10 @@ const DB_VERSION = 1;
 // 11 = Regelversion 2 (Anwurf je Satz, Cut-Throat-Sieg durch fremde Würfe) und Shooting Gallery mit config.targets.
 //     Eine App mit Schema 10 würde Satz-Matches mit falschem Anwerfer und eigene Gallery-Ziele als 121–130
 //     nachspielen.
-export const SCHEMA = 11;
+// 12 = Bot-Profile (player.bot { level 1–100, adapt }), config.botLevels (Stärke je Spieler im Spiel), War mit
+//     config.score 'points' (Punktwert der Felder). Eine App mit Schema 11 würde Bots als Menschen führen und
+//     War nach Punktwert als Felderzählung nachspielen, also mit anderem Sieger.
+export const SCHEMA = 12;
 
 // Löschen hinterlässt einen Lösch-Vermerk statt den Eintrag zu entfernen. Grund: Der Import führt nach ID
 // zusammen. Ein spurlos gelöschter Eintrag käme mit jeder älteren Sicherung zurück. Der Vermerk trägt ein
@@ -65,7 +68,9 @@ export const validDart = (d) => isObj(d) && isTime(d.t) && (d.stop === true
 
 export const validPlayer = (p) => isObj(p) && isId(p.id) && typeof p.name === 'string' && p.name.trim().length > 0
   && p.name.length <= 64 && typeof p.color === 'string' && COLOR.test(p.color)
-  && isFlag(p.archived) && isTime(p.createdAt) && isTime(p.updatedAt);
+  && isFlag(p.archived) && isTime(p.createdAt) && isTime(p.updatedAt) && validBot(p.bot);
+// Bot-Kennzeichen (ab 0.11.0): fehlt bei Menschen
+const validBot = (b) => b == null || (isObj(b) && Number.isInteger(b.level) && b.level >= 1 && b.level <= 100 && isFlag(b.adapt));
 
 export const validGame = (g) => isObj(g) && isId(g.id) && typeof g.mode === 'string' && Object.hasOwn(RULES, g.mode)
   && validConfig(g.config)

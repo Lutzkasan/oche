@@ -2,10 +2,14 @@
 // greifen beide darauf zu. MODES füllt modes.js beim Laden, damit ui.js modes.js nicht importieren muss.
 import { dartLabel } from './engine.js';
 
-// 16 Spielerfarben, auf dem dunklen Hintergrund unterscheidbar. Die ersten acht sind die bisherigen.
+// 32 Spielerfarben, auf dem dunklen Hintergrund unterscheidbar. Die ersten 16 sind die bisherigen (bis 0.10.0),
+// die zweiten 16 kamen mit 0.11.0 dazu (Wunsch des Nutzers: doppelt so viele). Die Reihenfolge bestimmt, welche
+// Farbe ein neues Profil bekommt (nextColor in app.js), deshalb stehen die neuen hinten.
 export const COLORS = [
   '#e5484d', '#30a46c', '#f5b83d', '#3e9bff', '#b07cf5', '#ff8a3d', '#2ec5b6', '#e86fb0',
   '#9bd23c', '#4cc9f0', '#6e6bff', '#d63ce0', '#ffe066', '#b5835a', '#e8e8e8', '#8b9bb4',
+  '#ff9e9e', '#7ee0a3', '#ffc98a', '#9cc8ff', '#d9b8ff', '#c45a1c', '#1f8f86', '#ff4f9a',
+  '#6f9a2a', '#00a3d9', '#a3a0ff', '#9b2fb0', '#c9a227', '#e0c39e', '#a6a6a6', '#5b7fa6',
 ];
 export const MODES = {};
 
@@ -15,6 +19,7 @@ export const S = {
   setup: null, statsFor: null, newColor: COLORS[0],
   statsFilter: null, heatSel: null,
   persisted: null, lastExport: null,
+  prefs: { speech: false }, newBotLevel: 40, botPaused: false,
   // Einträge, die sich nicht lesen lassen. Sie bleiben im Speicher und in jeder Sicherung, die App überspringt sie.
   broken: { players: [], games: [] },
 };
@@ -33,7 +38,12 @@ export const ALL_NUMS = Array.from({ length: 20 }, (_, i) => i + 1);
 export const FORGOTTEN = { name: 'Vergessen', color: '#5b6474' };
 export const player = (id) => S.players.find((p) => p.id === id) || FORGOTTEN;
 export const pcolor = (p) => player(S.game.playerIds[p]).color;
-export const pname = (p) => player(S.game.playerIds[p]).name;
+// Anzeigename: Bots mit Kennzeichen (ab 0.11.0)
+export const dname = (pl) => (pl.bot ? BOT_MARK + ' ' : '') + pl.name;
+export const pname = (p) => dname(player(S.game.playerIds[p]));
+// Bot-Kennzeichen vor Namen (Spielerliste, Auswahl, Brett)
+export const BOT_MARK = '🤖';
+export const isBot = (pl) => Boolean(pl?.bot);
 
 // Enter im Eingabefeld löst den Standardknopf des Formulars aus, und das ist der erste Submit-Knopf im Dokument.
 // Bis 0.7.0 war das „Abbrechen", weil es links steht: Enter verwarf die Eingabe. Deshalb steht bei Dialogen mit
@@ -52,12 +62,14 @@ export function dialog({ title, text = '', html = '', input = null, cls = '', bu
     </form>`;
     document.body.append(d);
     d.addEventListener('close', () => {
-      const v = d.querySelector('input')?.value.trim();
-      resolve({ btn: d.returnValue, value: v });
+      const v = d.querySelector('input[name="v"]')?.value.trim();
+      // Weitere Felder aus html (Bot-Stärke, Häkchen) nach name, ab 0.11.0
+      const fields = Object.fromEntries([...d.querySelectorAll('[name]:not([name="v"])')].map((el) => [el.name, el.type === 'checkbox' ? el.checked : el.value]));
+      resolve({ btn: d.returnValue, value: v, fields });
       d.remove();
     });
     d.showModal();
-    d.querySelector('input')?.select();
+    d.querySelector('input[name="v"]')?.select();
   });
 }
 
@@ -114,7 +126,7 @@ export function legSetLine(st, p) {
 }
 
 export function cardHead(st, p, pl, extra = '') {
-  return `<div class="p-head"><span class="p-name">${esc(pl.name)}</span>${extra}<span class="p-ls">${legSetLine(st, p)}</span></div>`;
+  return `<div class="p-head"><span class="p-name">${esc(dname(pl))}</span>${extra}<span class="p-ls">${legSetLine(st, p)}</span></div>`;
 }
 
 // Gemeinsames Raster der Spielerkarten. card(p, pl, active) liefert Klassen, Inhalt über und Inhalt unter den

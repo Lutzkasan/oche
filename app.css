@@ -480,3 +480,26 @@ button.dbl { font: inherit; color: inherit; text-align: left; width: 100%; }
 .sn-call button { flex: 1; min-width: 64px; border: 2px solid transparent; border-radius: 10px; padding: .55em .4em; font-weight: 700; }
 .sn-call button.on { border-color: var(--text); outline: 2px solid var(--gold); }
 .c-player.out { opacity: .4; }
+
+/* ---------- Bots (ab 0.11.0) ---------- */
+.add-forms { display: grid; gap: 12px; }
+.dlg input[type=range], .dlg input[type=checkbox] { padding: 0; background: none; border: 0; }
+.dlg .lvl, .dlg .check { margin: 8px 0; }
+.add-bot { display: grid; gap: 10px; align-content: start; }
+.add-bot h3 { margin: 0; }
+.add-bot input[type=text], .add-bot input:not([type]) { background: var(--bg); border: 1px solid var(--line-2); color: var(--text); border-radius: 10px; padding: .8em 1em; font: inherit; min-width: 0; }
+.lvl { display: grid; gap: 6px; text-transform: none !important; letter-spacing: 0 !important; font-size: .95rem !important; color: var(--text) !important; }
+.lvl b { font: 800 1.3rem var(--display); }
+.lvl input[type=range] { width: 100%; accent-color: var(--green); height: 32px; }
+.check { display: flex !important; gap: .6em; align-items: flex-start; text-transform: none !important; letter-spacing: 0 !important; font-size: .95rem !important; color: var(--text) !important; }
+.check input { width: 22px; height: 22px; flex: none; accent-color: var(--green); }
+.small { font-size: .85rem; }
+.botm { font-weight: 400; margin-right: .15em; }
+.chip small { font-weight: 600; opacity: .8; }
+.row.bot .r-sub { color: color-mix(in srgb, var(--pc, var(--muted)) 40%, var(--muted)); }
+.pad.bot-turn { grid-template-rows: auto auto 1fr auto; }
+.pad.bot-turn .key:disabled, .pad.bot-turn .mod:disabled { opacity: .35; }
+.bot-bar { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: .55em .9em; border-radius: 12px;
+  border: 1px solid var(--pc); background: color-mix(in srgb, var(--pc) 14%, var(--panel-2)); }
+.bot-bar b { color: var(--pc); }
+.bot-bar small { margin-left: .4em; }
