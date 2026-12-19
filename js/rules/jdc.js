@@ -8,6 +8,7 @@
 // Mehrere Spieler werfen abwechselnd je eine Aufnahme, höchste Summe gewinnt.
 // Gleichstand → Stechen mit je einer Aufnahme auf Bull (25/50 nach Feldwert). Die Quellen regeln das nicht.
 import { roundsLeg, roundActive, settle } from './rounds.js';
+import { tr, trn } from '../i18n.js';
 
 export const JDC_GRADES = [[850, 'Black'], [700, 'Red'], [600, 'Blue'], [450, 'Green'], [300, 'Yellow'], [150, 'Purple'], [0, 'White']];
 export const jdcGrade = (score) => JDC_GRADES.find(([min]) => score >= min)[1];
@@ -36,7 +37,7 @@ export function jdcDartTarget(v, dartIdx) {
 export const jdc = {
   id: 'jdc',
   title: () => 'JDC Challenge',
-  subtitle: (cfg) => (cfg.reps > 1 ? 'Lang (5 Durchgänge)' : 'Standard'),
+  subtitle: (cfg) => (cfg.reps > 1 ? tr('Lang (5 Durchgänge)') : 'Standard'),
   defaults: { reps: 1 },
 
   initLeg: (cfg, n) => ({

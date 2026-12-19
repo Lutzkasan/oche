@@ -21,6 +21,7 @@
 //   noch offen hat. Bis Regelversion 0 zählte er immer auf der Zahl, auch wenn dort keiner mehr offen war.
 // Shove Ha'penny: 1 bis 9, optional Bull (darts501 ja, World Dolf Federation nein). Überzählige Marks gehen
 //   an einen Gegner, der das Feld noch braucht (beide Quellen). Wer zuerst alles zu hat, gewinnt.
+import { tr, trn } from '../i18n.js';
 
 export const NEED = 3;
 
@@ -136,7 +137,7 @@ function mprLine(st, p) {
 export const cricket = {
   id: 'cricket',
   title: () => 'Cricket',
-  subtitle: (cfg) => (cfg.variant === 'cutthroat' ? 'Cut-Throat' : 'Standard') + (cfg.numbers ? ' · Zufall ' + cfg.numbers.join(' ') : ''),
+  subtitle: (cfg) => (cfg.variant === 'cutthroat' ? 'Cut-Throat' : 'Standard') + (cfg.numbers ? ' · ' + tr('Zufall') + ' ' + cfg.numbers.join(' ') : ''),
   defaults: { variant: 'standard' },
   rows: cricketRows,
   draw: (cfg, n, rnd) => (cfg.random ? { numbers: drawCricketNumbers(rnd) } : {}),
@@ -160,7 +161,7 @@ export const cricket = {
 export const mickey = {
   id: 'mickey',
   title: () => 'Mickey Mouse',
-  subtitle: (cfg) => [cfg.dt ? 'mit Doppel/Triple' : '20–12 + Bull', cfg.ordered ? 'der Reihe nach' : '', cfg.points ? 'mit Punkten' : ''].filter(Boolean).join(' · '),
+  subtitle: (cfg) => [cfg.dt ? tr('mit Doppel/Triple') : '20–12 + Bull', cfg.ordered ? tr('der Reihe nach') : '', cfg.points ? tr('mit Punkten') : ''].filter(Boolean).join(' · '),
   defaults: { dt: true, ordered: false, points: false },
   rows: mickeyRows,
   initLeg: (cfg, n) => initMarks(mickeyRows(cfg), n),

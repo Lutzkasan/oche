@@ -26,6 +26,12 @@
 //                                  Spiele ohne seed (vor 0.6.1) behalten ihre Werte für alle Legs.
 // Rundenspiele mit Stechen teilen sich die Auswertung in rules/rounds.js.
 //
+// Teams (ab 0.12.0, X01 und Cricket): config.team ordnet jedem Eintrag von playerIds eine Seite zu (0, 1, …).
+// Die Regel sieht nur Seiten: n ist die Zahl der Seiten, p eine Seite, Punktestand gemeinsam. Wer für eine Seite
+// wirft, wechselt mit jeder Aufnahme dieser Seite (sideTurns zählt über das ganze Match), so entsteht bei
+// playerIds [A1, B1, A2, B2] und team [0, 1, 0, 1] die Folge A1, B1, A2, B2. st.who ist der Index des Werfers in
+// playerIds, jede Aufnahme und jeder Dart trägt who. Ohne Teams ist who gleich p.
+//
 // Regelversion (config.rv, ab 0.8.1): Das Replay rechnet jedes Spiel mit dem Code der aktuellen App nach.
 // Ändert sich eine Regel, würde ein altes Spiel ohne Vermerk anders ausgehen, als es gespielt wurde.
 // Deshalb trägt jedes neue Spiel die Regelversion RV, mit der es angelegt wurde. Eine Regel, die ihr Verhalten
@@ -102,7 +108,9 @@ export function prepareConfig(mode, cfg, n, seed = newSeed()) {
 export function replay(game) {
   const rule = RULES[game.mode];
   const base = game.config;
-  const n = game.playerIds.length;
+  const team = Array.isArray(base.team) && base.team.length === game.playerIds.length ? base.team : null;
+  const members = team ? sidesOf(team) : game.playerIds.map((_, i) => [i]);
+  const n = members.length;
   const cfg = legConfig(rule, base, n, 0);
   const st = {
     rule, cfg, base, n, legIdx: 0,
@@ -116,6 +124,8 @@ export function replay(game) {
     turns: [],                // alle abgeschlossenen Aufnahmen des Matches
     darts: [],                // alle Darts mit Annotationen
     legResults: [],           // {winner, legNo, setNo, starter, darts: [je Spieler], scores: [rule.score je Spieler am Leg-Ende], cfg}
+    members, sideTurns: zeros(n), // Teams: Spieler je Seite (Indizes in playerIds), Aufnahmen je Seite im Match
+    who: 0,                       // Werfer der laufenden Aufnahme (Index in playerIds)
     finished: false, winner: null,
     lastEvent: null,          // Ergebnis der letzten abgeschlossenen Aufnahme
     dartEvent: null,          // Ereignis des letzten Darts (info.event)
@@ -125,10 +135,19 @@ export function replay(game) {
   return st;
 }
 
+// Seiten aus config.team: [[Indizes Seite 0], [Indizes Seite 1], …] in Reihenfolge von playerIds
+export function sidesOf(team) {
+  const out = [];
+  team.forEach((t, i) => { (out[t] ||= []).push(i); });
+  return out.filter(Boolean);
+}
+
 function newTurn(st) {
   const p = st.current;
+  const m = st.members[p];
+  st.who = m[st.sideTurns[p] % m.length];
   return {
-    p, setNo: st.setNo, legNo: st.legNo, round: st.round[p],
+    p, who: st.who, setNo: st.setNo, legNo: st.legNo, round: st.round[p],
     before: st.rule.score(st.leg, p),
     darts: [], infos: [], points: 0, marks: 0, bust: false, won: false, stopped: false,
   };
@@ -161,7 +180,7 @@ function step(st, d) {
   t.darts.push(d);
   t.infos.push(info);
   st.legDarts[p]++;
-  st.darts.push({ p, d, setNo: st.setNo, legNo: st.legNo, round: t.round, ...info });
+  st.darts.push({ p, who: t.who, d, setNo: st.setNo, legNo: st.legNo, round: t.round, ...info });
   st.lastEvent = null;
   st.dartEvent = info.event ? { type: info.event, p, info } : null;
   if (!(info.bust || info.won || info.endTurn || t.darts.length === 3)) return;
@@ -178,6 +197,7 @@ function closeTurn(st, p, info) {
   t.marks = t.infos.reduce((a, i) => a + i.marks, 0);
   st.turns.push(t);
   st.round[p]++;
+  st.sideTurns[p]++;
   st.lastEvent = { type: winner !== null ? 'leg' : info.bust ? 'bust' : end.event || 'turn', turn: t, p: winner ?? p };
 
   if (winner !== null) return legWon(st, winner);

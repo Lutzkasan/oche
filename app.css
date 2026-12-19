@@ -75,11 +75,13 @@ small { color: var(--muted); font-weight: 400; }
 .row:has(.dot) { grid-template-columns: auto auto 1fr auto; }
 .row:has(.dot) .r-main { grid-column: 2; } .row:has(.dot) .r-sub { grid-column: 3; }
 
-.add-player { grid-template-columns: 1fr auto auto; align-items: center; }
+.add-player { grid-template-columns: 1fr auto; align-items: center; }
+.add-player .swatches { grid-column: 1 / -1; grid-row: 2; }
 .add-player input, .dlg input { background: var(--bg); border: 1px solid var(--line-2); color: var(--text); border-radius: 10px; padding: .8em 1em; font: inherit; min-width: 0; }
-.swatches { display: grid; grid-template-columns: repeat(8, 30px); gap: 6px; }
-.dlg .swatches { margin: 4px 0 14px; grid-template-columns: repeat(8, 34px); }
-.dlg .sw { width: 34px; height: 34px; }
+.swatches { display: grid; grid-template-columns: repeat(16, 30px); gap: 6px; } /* 32 Farben in zwei Reihen (ab 0.11.1) */
+.dlg .swatches { margin: 4px 0 14px; grid-template-columns: repeat(16, 28px); gap: 5px; }
+.dlg .sw { width: 28px; height: 28px; }
+@media (max-width: 620px) { .swatches, .dlg .swatches { grid-template-columns: repeat(8, 30px); } }
 .sw { width: 30px; height: 30px; border-radius: 50%; border: 2px solid transparent; background: var(--pc); }
 .sw.on { border-color: var(--text); box-shadow: 0 0 0 2px var(--bg) inset; }
 
@@ -436,7 +438,7 @@ button.dbl { font: inherit; color: inherit; text-align: left; width: 100%; }
   .setup .modes .mtiles { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); }
 
   .list.cols, .games-list { grid-template-columns: 1fr 1fr; }
-  .page.players .add-player { grid-template-columns: 1fr auto auto; }
+  .page.players .add-player { grid-template-columns: 1fr auto; }
   .filters { align-items: center; }
 }
 
@@ -494,7 +496,10 @@ button.dbl { font: inherit; color: inherit; text-align: left; width: 100%; }
 .check { display: flex !important; gap: .6em; align-items: flex-start; text-transform: none !important; letter-spacing: 0 !important; font-size: .95rem !important; color: var(--text) !important; }
 .check input { width: 22px; height: 22px; flex: none; accent-color: var(--green); }
 .small { font-size: .85rem; }
-.botm { font-weight: 400; margin-right: .15em; }
+.boticon { width: 1.25em; height: 1.25em; vertical-align: -0.22em; margin-right: .3em; flex: none; }
+.thrower { text-decoration: underline; text-decoration-color: var(--pc); text-underline-offset: 4px; text-decoration-thickness: 2px; }
+.team-preview { display: grid; gap: 4px; }
+.team-preview span { display: inline-flex; gap: .4em; align-items: center; }
 .chip small { font-weight: 600; opacity: .8; }
 .row.bot .r-sub { color: color-mix(in srgb, var(--pc, var(--muted)) 40%, var(--muted)); }
 .pad.bot-turn { grid-template-rows: auto auto 1fr auto; }

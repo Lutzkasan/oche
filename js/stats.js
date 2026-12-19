@@ -33,7 +33,7 @@ export function replayCached(g) {
 export function hasDarts(g, playerId) {
   const p = g.playerIds.indexOf(playerId);
   if (p < 0 || !g.darts.some((d) => !d.stop)) return false;
-  return replayCached(g).darts.some((x) => x.p === p);
+  return replayCached(g).darts.some((x) => x.who === p);
 }
 
 // Zählt ein Spiel für diesen Spieler? Erst mit mindestens einem eigenen Dart, und nur, wenn es nicht von der
@@ -431,8 +431,8 @@ function legSlice(ctx, r) {
     ...ctx,
     g: { ...ctx.g, finishedAt: at },
     st: { ...ctx.st, cfg: r.cfg, darts, turns, legResults: [r] },
-    myDarts: darts.filter((d) => d.p === ctx.p),
-    myTurns: turns.filter((t) => t.p === ctx.p),
+    myDarts: darts.filter((d) => d.who === ctx.who),
+    myTurns: turns.filter((t) => t.who === ctx.who),
     finished: true,
     won: ctx.won === null ? null : r.winner === ctx.p,
   };
@@ -450,7 +450,7 @@ function tally(s, def, ctx, solo) {
     if (!solo) s.vsLegs++;
     if (r.winner === p) {
       if (!solo) s.legsWon++;
-      if ('bestLeg' in s && (s.bestLeg === null || r.darts[p] < s.bestLeg)) s.bestLeg = r.darts[p];
+      if ('bestLeg' in s && !ctx.team && (s.bestLeg === null || r.darts[p] < s.bestLeg)) s.bestLeg = r.darts[p];
     }
   }
   if (def.ownDarts !== false) s.darts += ctx.myDarts.length;
@@ -463,21 +463,26 @@ export function playerStats(playerId, games) {
   const board = { counts: {}, total: 0, miss: 0 };
 
   for (const g of games) {
-    const p = g.playerIds.indexOf(playerId);
+    const who = g.playerIds.indexOf(playerId);
     const def = STATS[g.mode];
     if (!def || !hasPlay(g, playerId)) continue;
     const s = out[g.mode];
-    const st = replayCached(g);
+    let st = replayCached(g);
+    // Teams (ab 0.12.0): p ist die Seite. Aufnahmen und Darts der Partner fallen aus der Sicht dieses Spielers heraus,
+    // damit jede Kennzahl nur die eigenen Würfe zählt. Sieg und Legs gelten für die Seite. „Bestes Leg“ zählt nicht.
+    const team = st.members.length !== g.playerIds.length;
+    const p = st.members.findIndex((m) => m.includes(who));
+    if (team) st = { ...st, turns: st.turns.filter((t) => t.p !== p || t.who === who), darts: st.darts.filter((x) => x.p !== p || x.who === who) };
     const finished = g.status === 'finished';
-    const solo = g.playerIds.length === 1;
+    const solo = st.n === 1;
     const won = solo ? null : st.winner === p; // null = ohne Gegner, weder Sieg noch Niederlage
-    const myDarts = st.darts.filter((d) => d.p === p);
+    const myDarts = st.darts.filter((d) => d.who === who);
     for (const { d } of myDarts) {
       board.total++;
       if (d.s === 0) board.miss++;
       else board.counts[d.s + '-' + d.m] = (board.counts[d.s + '-' + d.m] || 0) + 1;
     }
-    const ctx = { g, st, p, myDarts, myTurns: st.turns.filter((t) => t.p === p), finished, won };
+    const ctx = { g, st, p, who, team, myDarts, myTurns: st.turns.filter((t) => t.who === who), finished, won };
     tally(s, def, ctx, solo);
     if (g.mode === 'x01') tally(s.byStart[g.config.start] ||= def.init(), def, ctx, solo);
     // Verlauf je Leg: nur aus beendeten Spielen, wie bisher der Verlauf je Match

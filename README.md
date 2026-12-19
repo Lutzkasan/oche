@@ -110,7 +110,7 @@ Weitere Details:
 
 ## Bots
 
-Ab 0.11.0 gibt es Bots als Gegner. Unter **Spieler → Neuer Bot** legst du einen an: Name, Stärke 1 bis 100 und auf Wunsch „Passt sich an“. Du kannst beliebig viele Bots mit verschiedenen Stufen anlegen. In Spielerliste, Spielerauswahl, Statistik und am Brett trägt ein Bot das Zeichen 🤖.
+Ab 0.11.0 gibt es Bots als Gegner. Unter **Spieler → Neuer Bot** legst du einen an: Name, Stärke 1 bis 100 und auf Wunsch „Passt sich an“. Du kannst beliebig viele Bots mit verschiedenen Stufen anlegen. In Spielerliste, Spielerauswahl, Statistik und am Brett trägt ein Bot ein Roboter-Symbol. Ab 0.12.0 wählst du die Farbe schon beim Anlegen, Ohren und Antenne des Symbols tragen sie.
 
 - **Stärke**: 1 trifft wie ein blutiger Anfänger, 100 wirft auf Weltmeisterniveau. Die Stufen sind linear im 3-Dart-Average im Spiel 501 Double Out verteilt, Stufe 1 etwa 18, Stufe 100 etwa 105. Der Regler zeigt den Average, der zur Stufe gehört.
 - **So wirft der Bot**: Er zielt auf ein Feld, der Treffpunkt streut zufällig um den Zielpunkt. Aus Treffpunkt und den genormten Maßen der Scheibe folgt der Dart. Doppelquote, Checkouts und Fehlwürfe kommen alle aus derselben Streuung. Die Streuung je Stufe ist per Simulation geeicht (`tools/calibrate-bot.mjs`).
@@ -118,6 +118,28 @@ Ab 0.11.0 gibt es Bots als Gegner. Unter **Spieler → Neuer Bot** legst du eine
 - **Am Brett**: Ist der Bot dran, sind die Tasten gesperrt und er wirft Dart für Dart von selbst. **Pause** hält ihn an. **Zurück** nimmt deinen letzten eigenen Dart zurück und die Bot-Darts danach gleich mit.
 - **Alle Spiele**: Der Bot spielt jeden Modus. Eigene Taktik haben X01, 121, Shooting Gallery (Checkout nach Profi-Tabelle), Cricket, Mickey Mouse, Shove Ha'penny, Killer, Blind Killer, Tic-Tac-Toe, War, Follow the Leader, Golf, Fives, Gotcha, Scram, Snooker (mit Ansage) und High / Low. In den Zielfolge- und Rundenspielen zielt er auf das aktuelle Ziel.
 - **Statistik**: Bot-Darts zählen wie alle Darts, der Bot hat eine eigene Statistik. Die Gesamtbilanz zeigt die Siege gegen Bots in einer eigenen Kachel.
+- **Im Team**: Ein Bot kann Partner in einem Zweierteam sein, auch zwei Bots zusammen.
+
+## Teams
+
+Ab 0.12.0 spielen X01 und Cricket auf Wunsch in Zweierteams: im Setup **Spielweise → Zweierteams**. Du brauchst eine gerade Zahl Spieler, mindestens 4.
+
+- **Aufteilung**: Die Reihenfolge der Auswahl legt Teams und Wurffolge fest. Wählst du A1, B1, A2, B2, spielen A1 und A2 gegen B1 und B2. Geworfen wird A1, B1, A2, B2. Die Vorschau im Setup zeigt die Teams.
+- **Punktestand**: Ein Team hat einen gemeinsamen Rest (X01) bzw. gemeinsame Marks und Punkte (Cricket). Am Brett steht der Teamname, wer gerade wirft, ist unterstrichen.
+- **Legs**: Der Anwurf wechselt zwischen den Teams wie zwischen Einzelspielern. Innerhalb eines Teams läuft die Reihenfolge über das Leg hinaus weiter.
+- **Statistik**: Jeder Spieler zählt nur seine eigenen Darts. Ein Teamsieg zählt bei beiden als gewonnenes Match. „Bestes Leg“ zählt in Teamspielen nicht, weil ein Leg zwei Spielern gehört. „Passt sich an“ beim Bot berücksichtigt nur Einzelspiele.
+- **Revanche**: Das nächste Team wirft an, die Paare bleiben.
+
+## Sprache
+
+Ab 0.13.0 gibt es Oche auf Deutsch und Englisch (britisches Englisch, „Runde“ heißt „Round“).
+
+- Beim ersten Start folgt die Sprache dem Gerät: Ein deutsches Tablet zeigt Deutsch, jede andere Gerätesprache Englisch.
+- Umstellen unter **Daten → Einstellungen → Sprache**. Der Wechsel lädt die App neu, ein laufendes Spiel bleibt erhalten.
+- Gespeichert wird die Wahl als `oche.lang` im Browser. **Zurücksetzen** löscht sie mit.
+- Spielerklärungen und Begriffe gibt es in beiden Sprachen. Sicherungen enthalten keinen Oberflächentext, eine deutsche Sicherung lässt sich in der englischen App einlesen und umgekehrt. Das Schema bleibt deshalb 13.
+- Grenze: Manifest und App-Name gibt es nur einmal. Der Name „Oche – Dart Counter“ passt für beide Sprachen, die Beschreibung im Manifest bleibt deutsch.
+- Für Entwickler: Deutscher Text bleibt im Code und steht in `tr('…')` bzw. `trn(n, 'ein…', '{n} …')`. `js/lang/en.js` ordnet jedem deutschen Text den englischen zu, `js/help-en.js` enthält die englische Hilfe. `node tools/i18n-keys.mjs` listet fehlende und überflüssige Einträge, die Regeltests schlagen bei fehlenden Übersetzungen fehl.
 
 ## Daten
 
@@ -125,9 +147,9 @@ Die Kachel **Daten** ist die Verwaltungsseite: Sichern, Wiederherstellen, Einste
 
 - Alles liegt im Browserspeicher (IndexedDB) des Tablets. Jeder einzelne Dart wird gespeichert, Statistiken werden daraus berechnet.
 - **Teilen** schickt die Sicherung per Mail, WhatsApp, Google Drive oder an jede andere App im Android-Teilen-Menü. Sie geht als `.txt` hinaus: Chrome teilt nur Dateitypen von seiner Freigabeliste, `.json` steht nicht darauf. Der Inhalt ist JSON. **Als Datei speichern** legt dieselbe Sicherung als `.json` ab. **Sicherung importieren** auf dem neuen Tablet liest beide und holt alles zurück. Mehrfaches Importieren legt nichts doppelt an.
-- **Einstellungen** (ab 0.11.0): **Score-Ansage per Sprachausgabe** sagt nach jeder Aufnahme die Punkte an (X01, Count-Up, Knockout, High / Low, Gotcha), in X01 dazu den Rest, wenn er sich auschecken lässt, sonst Ereignisse wie Bust oder Erobert. Es spricht die deutsche Stimme des Tablets.
+- **Einstellungen** (ab 0.11.0): **Score-Ansage per Sprachausgabe** sagt nach jeder Aufnahme die Punkte an (X01, Count-Up, Knockout, High / Low, Gotcha), in X01 dazu den Rest, wenn er sich auschecken lässt, sonst Ereignisse wie Bust oder Erobert. Es spricht die Stimme des Tablets in der gewählten Sprache (Deutsch oder Englisch).
 - **Speicher**: Die App bittet beim Start um dauerhaften Speicher. Eine Karte erscheint nur, wenn Chrome ihn nicht gewährt hat, denn dann darf Android die Daten bei Speichermangel löschen (bis 0.10.0 stand der Status immer da).
-- **Profile**: **Bearbeiten** ändert Name und Farbe (32 Farben, ab 0.11.0), bei einem Bot auch Stärke und „Passt sich an“. Ein Profil mit Spielen wird archiviert, nicht gelöscht. Es fehlt dann in Spielerauswahl und Statistik, seine Spiele zählen weiter, auch für die Mitspieler. Archivierte Profile stehen unter **Daten → Archiv**. Dort holst du ein Profil zurück oder **vergisst** es: Es wird endgültig gelöscht, gemeinsame Spiele bleiben beim Mitspieler mit dem Namen „Vergessen". Ein Profil ohne Spiele wird direkt gelöscht.
+- **Profile**: **Bearbeiten** ändert Name und Farbe (32 Farben in zwei Reihen, ab 0.11.0), bei einem Bot auch Stärke und „Passt sich an“. Ein Profil mit Spielen wird archiviert, nicht gelöscht. Es fehlt dann in Spielerauswahl und Statistik, seine Spiele zählen weiter, auch für die Mitspieler. Archivierte Profile stehen unter **Daten → Archiv**. Dort holst du ein Profil zurück oder **vergisst** es: Es wird endgültig gelöscht, gemeinsame Spiele bleiben beim Mitspieler mit dem Namen „Vergessen". Ein Profil ohne Spiele wird direkt gelöscht.
 - **Spiele aus der Wertung nehmen**: In der Statistik listet „Spiele" alle Spiele im Filter. **Nicht werten** nimmt ein Spiel aus allen Kennzahlen, für alle Spieler. Es bleibt sichtbar und lässt sich mit **Wieder werten** zurückholen.
 - **Löschen** (Spiel im Spielmenü, Profil ohne Spiele) hinterlässt einen Lösch-Vermerk. Er reist mit der Sicherung und gewinnt gegen ältere Kopien. Ohne ihn käme ein gelöschter Eintrag mit jeder älteren Sicherung zurück.
 - **Zurücksetzen** löscht alle Spieler, Spiele, Lösch-Vermerke und Einstellungen. Vorher bietet die App eine Sicherung an (Teilen oder als Datei), dann musst du `LÖSCHEN` eintippen. Eine danach importierte Sicherung holt alles zurück. Das ist gewollt: So stellt eine Sicherung den alten Stand wieder her.
@@ -137,7 +159,7 @@ Die Kachel **Daten** ist die Verwaltungsseite: Sichern, Wiederherstellen, Einste
 - **X01 je Startwert** (ab 0.10.0): Kommen im Filter mehrere Startwerte vor, steht unter den Kacheln eine Tabelle je Startwert. „Bestes Leg“ steht dann nur dort, gemischt wäre es nicht vergleichbar.
 - **Gesamtbilanz** (ab 0.9.0): Bei „Alle Spiele“ steht oben auf der Statistikseite die Bilanz über alle Modi im Filter: gespielt, gewonnen, verloren, Siegquote (nur Matches mit Gegner) und Solo-Spiele getrennt.
 - **Vollbild** (ab 0.8.0): Die installierte App läuft ohne Status- und Navigationsleiste (`display: fullscreen` im Manifest). Android übernimmt das für eine schon installierte App verzögert. Bleiben die Leisten, App neu installieren und vorher eine Sicherung ziehen.
-- Sicherungen ab Version 0.11.0 tragen Schema 12 (0.10.0: 11, 0.9.0: 10, 0.8.1: 9, 0.8.0: 8, 0.7.0: 7, 0.6.1: 6, 0.6.0: 5, 0.5.0: 4, 0.4.0: 3, 0.3.0: 2). Eine ältere App lehnt sie mit dem Hinweis „zuerst aktualisieren" ab. Ab 0.4.0 prüft der Import zusätzlich jeden Spielmodus einzeln.
+- Sicherungen ab Version 0.12.0 tragen Schema 13 (0.11.0: 12, 0.10.0: 11, 0.9.0: 10, 0.8.1: 9, 0.8.0: 8, 0.7.0: 7, 0.6.1: 6, 0.6.0: 5, 0.5.0: 4, 0.4.0: 3, 0.3.0: 2). Eine ältere App lehnt sie mit dem Hinweis „zuerst aktualisieren" ab. Ab 0.4.0 prüft der Import zusätzlich jeden Spielmodus einzeln.
 - Grenze: Löschst du in Chrome die Website-Daten oder deinstallierst die App, sind die Daten auf dem Gerät weg. Nur die Sicherung schützt davor. Die App erinnert nach 7 Tagen mit neuen Spielen an eine Sicherung.
 
 ## Aufbau
@@ -151,7 +173,10 @@ Die Kachel **Daten** ist die Verwaltungsseite: Sichern, Wiederherstellen, Einste
 | `js/rules/atc.js` | Zielfolgen (Around the Clock, Doppel-Training, Chase the Dragon) |
 | `js/engine.js` | Aufnahmen, Spielerwechsel, Legs, Sets. Spielstand = Replay aller Darts |
 | `js/modes.js` | Oberfläche je Modus (`MODES`): Setup-Optionen, Spielbrett, Tasten, Overlay, Statistik-Abschnitt |
-| `js/help.js` | Spielerklärungen und Begriffe |
+| `js/help.js` | Spielerklärungen und Begriffe (deutsch), wählt je Sprache |
+| `js/help-en.js` | Spielerklärungen und Begriffe (englisch, ab 0.13.0) |
+| `js/i18n.js` | Sprache, `tr`/`trn`, Datums- und Stimmen-Locale (ab 0.13.0) |
+| `js/lang/en.js` | Englische Texte, Schlüssel ist der deutsche Text |
 | `js/ui.js` | Gemeinsamer Zustand und Bausteine (Dialog, Spielerkarten, Leisten) |
 | `js/app.js` | Ansichten (Start, Setup, Spiel, Statistik, Ergebnisse, Daten) und Aktionen |
 | `js/checkout.js` | Checkout-Vorschläge: Profi-Tabelle für Double Out (ab 0.11.0), sonst Löser |
@@ -165,6 +190,7 @@ Die Kachel **Daten** ist die Verwaltungsseite: Sichern, Wiederherstellen, Einste
 | `tools/build.mjs` | Baut `_site/`, prüft Verweise, stempelt Cache-Version |
 | `tools/make-icons.py` | Einzige Quelle der Logo-Geometrie: erzeugt `icons/logo.svg` und die PNG-Icons |
 | `tools/calibrate-bot.mjs` | Eicht die Bot-Stärke per Simulation, erzeugt die Tabelle `SIGMA` in `js/bot.js` |
+| `tools/i18n-keys.mjs` | Listet fehlende und überflüssige Übersetzungen |
 | `tools/check-browser.cjs` | Browserprüfung mit Playwright (ab 0.10.0), läuft nicht im GitHub-Workflow |
 | `.github/workflows/deploy.yml` | Test, Build und Veröffentlichung bei jedem Upload |
 

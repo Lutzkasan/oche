@@ -4,13 +4,14 @@
 // Gleichstand nach der letzten Runde: Stechen. Nur die Punktgleichen werfen weiter, Runde für Runde
 // auf die nächste Zahl (nach 20 auf Bull), bis eine Runde einen Sieger hat. Auswertung in rounds.js.
 import { roundsLeg, roundActive, settle } from './rounds.js';
+import { tr, trn } from '../i18n.js';
 
 export const shanghaiTarget = (round) => (round <= 20 ? round : 25);
 
 export const shanghai = {
   id: 'shanghai',
   title: () => 'Shanghai',
-  subtitle: (cfg) => `1–${cfg.rounds}` + (cfg.instant ? ' · Shanghai gewinnt' : ''),
+  subtitle: (cfg) => `1–${cfg.rounds}` + (cfg.instant ? ' · ' + tr('Shanghai gewinnt') : ''),
   defaults: { rounds: 7, instant: true },
 
   initLeg(cfg, n) {

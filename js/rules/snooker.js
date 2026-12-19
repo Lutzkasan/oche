@@ -29,13 +29,14 @@
 //   Farbe statt Rot, Rot statt Farbe) zählt nicht, der nächste Dart muss wieder Rot sein. Keine Fouls.
 //   Jede Runde beginnt auf Rot.
 import { roundsLeg, roundActive, settle } from './rounds.js';
+import { tr, trn } from '../i18n.js';
 
 const range = (a, b) => Array.from({ length: b - a + 1 }, (_, i) => a + i);
 export const SN_TABLES = {
   d501: { reds: range(1, 15), order: [16, 17, 18, 19, 20, 25], values: { 16: 2, 17: 3, 18: 4, 19: 5, 20: 6, 25: 7 } },
   tm: { reds: range(1, 9), order: [10, 11, 12, 13, 14, 15, 25], values: { 10: 2, 11: 3, 12: 4, 13: 5, 14: 6, 15: 7, 25: 8 } },
 };
-const NAMES = ['Gelb', 'Grün', 'Braun', 'Blau', 'Rosa', 'Schwarz', 'Bull'];
+const NAMES = [tr('Gelb'), tr('Grün'), tr('Braun'), tr('Blau'), tr('Rosa'), tr('Schwarz'), 'Bull'];
 export const snTable = (cfg) => SN_TABLES[cfg.variant] || SN_TABLES.d501;
 export const snIsRed = (cfg, s) => snTable(cfg).reds.includes(s);
 export const snValue = (cfg, s) => snTable(cfg).values[s] ?? null;
@@ -56,8 +57,8 @@ export const snooker = {
   id: 'snooker',
   title: () => 'Snooker',
   subtitle: (cfg) => (isTm(cfg)
-    ? `Kurz · 9 Rote · ${cfg.rounds} ${cfg.rounds === 1 ? 'Runde' : 'Runden'}`
-    : `15 Rote · ${cfg.call ? 'mit Ansage' : 'ohne Ansage'}`),
+    ? `${tr('Kurz · 9 Rote')} · ${trn(cfg.rounds, '1 Runde', '{n} Runden')}`
+    : `${tr('15 Rote')} · ${cfg.call ? tr('mit Ansage') : tr('ohne Ansage')}`),
   defaults: { variant: 'd501', call: true },
 
   initLeg(cfg, n) {

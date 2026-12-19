@@ -16,13 +16,14 @@
 //   dass Punktestand + Summe ÷ 5 über dem Ziel liegt, endet die Runde mit diesem Dart als Bust. Das Ergebnis
 //   ändert sich nicht: Weitere Darts können die Summe nur erhöhen, die Runde brachte also nie Punkte. Es fallen
 //   nur die sinnlosen Restdarts weg. Bis Regelversion 0 stand der Bust erst mit dem dritten Dart fest.
+import { tr, trn } from '../i18n.js';
 
 export const fivesValue = (d, cfg) => (d.s === 0 ? 0 : cfg.dt === 'single' && d.s !== 25 ? d.s : d.s * d.m);
 
 export const fives = {
   id: 'fives',
   title: () => 'Fives',
-  subtitle: (cfg) => [`Ziel ${cfg.goal}`, cfg.over === 'reach' ? 'erreichen reicht' : 'genau', cfg.dt === 'single' ? 'D/T einfach' : ''].filter(Boolean).join(' · '),
+  subtitle: (cfg) => [tr('Ziel {n}', { n: cfg.goal }), cfg.over === 'reach' ? tr('erreichen reicht') : tr('genau'), cfg.dt === 'single' ? tr('D/T einfach') : ''].filter(Boolean).join(' · '),
   defaults: { goal: 51, over: 'bust', dt: 'full' },
 
   initLeg: (cfg, n) => ({ score: Array(n).fill(0), sum: 0, miss: false }),

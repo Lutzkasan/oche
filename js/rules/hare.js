@@ -10,6 +10,7 @@
 //   catch: 'reach' = Einholen heißt das Feld des Hasen erreichen (World Dolf Federation)
 //          'pass'  = der Hund muss den Hasen überholen (darts501)
 import { BOARD_ORDER } from '../charts.js';
+import { tr, trn } from '../i18n.js';
 
 export const ROUTE = BOARD_ORDER;
 const BEHIND = { 5: 1, 12: 2 };
@@ -20,7 +21,7 @@ export const hareTarget = (leg, q) => ROUTE[((leg.pos[q] % 20) + 20) % 20];
 export const hare = {
   id: 'hare',
   title: () => 'Hare and Hounds',
-  subtitle: (cfg) => [`Hunde ab ${cfg.start}`, cfg.skip ? 'D/T springt' : '', cfg.catch === 'pass' ? 'überholen' : ''].filter(Boolean).join(' · '),
+  subtitle: (cfg) => [tr('Hunde ab {n}', { n: cfg.start }), cfg.skip ? tr('D/T springt') : '', cfg.catch === 'pass' ? tr('überholen') : ''].filter(Boolean).join(' · '),
   defaults: { start: 5, skip: false, catch: 'reach' },
   minPlayers: 2,
   maxPlayers: 4,

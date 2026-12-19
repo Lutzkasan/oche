@@ -17,12 +17,13 @@
 //
 // Chase the Dragon (Darts Corner, darts501): T10 bis T20 der Reihe nach, dann 25, dann Bull.
 // Wer zuerst durch ist, gewinnt. laps: 3 = „Three-headed Dragon" (darts501), die Folge dreimal.
+import { tr, trn } from '../i18n.js';
 
 const ZONE = {
-  any: { label: 'Jedes Feld', ok: () => true },
-  skip: { label: 'D/T springt', ok: () => true },
-  double: { label: 'Nur Doppel', ok: (d) => d.m === 2 },
-  triple: { label: 'Nur Triple', ok: (d) => d.m === 3 || (d.s === 25 && d.m === 2) },
+  any: { label: tr('Jedes Feld'), ok: () => true },
+  skip: { label: tr('D/T springt'), ok: () => true },
+  double: { label: tr('Nur Doppel'), ok: (d) => d.m === 2 },
+  triple: { label: tr('Nur Triple'), ok: (d) => d.m === 3 || (d.s === 25 && d.m === 2) },
 };
 
 export const atcTargets = (cfg) => {
@@ -74,7 +75,7 @@ function hitLine(st, p) {
 export const atc = {
   id: 'atc',
   title: () => 'Around the Clock',
-  subtitle: (cfg) => ZONE[cfg.zone].label + (cfg.bull ? ' · mit Bull' : '') + (cfg.order === 'desc' ? ' · absteigend' : cfg.order === 'random' ? ' · zufällig' : ''),
+  subtitle: (cfg) => ZONE[cfg.zone].label + (cfg.bull ? ' · ' + tr('mit Bull') : '') + (cfg.order === 'desc' ? ' · ' + tr('absteigend') : cfg.order === 'random' ? ' · ' + tr('zufällig') : ''),
   defaults: { zone: 'any', bull: false },
   // Absteigend und zufällig als ausgeschriebene Zielfolge, zufällig jedes Leg neu
   draw: (cfg, n, rnd) => { const t = atcOrder(cfg.order, cfg.bull, rnd); return t ? { targets: t } : {}; },
@@ -106,13 +107,13 @@ export const atc = {
   line: hitLine,
 };
 
-const ORDER = { asc: 'aufsteigend', desc: 'absteigend', random: 'zufällig' };
+const ORDER = { asc: tr('aufsteigend'), desc: tr('absteigend'), random: tr('zufällig') };
 
 export const dbl = {
   ...atc,
   id: 'dbl',
-  title: () => 'Doppel-Training',
-  subtitle: (cfg) => ORDER[cfg.order] + (cfg.bull ? ' · mit Bull' : ''),
+  title: () => tr('Doppel-Training'),
+  subtitle: (cfg) => ORDER[cfg.order] + (cfg.bull ? ' · ' + tr('mit Bull') : ''),
   defaults: { zone: 'double', order: 'asc', bull: false },
   draw: (cfg, n, rnd) => ({ targets: dblTargets(cfg.order, cfg.bull, rnd) }),
 };

@@ -6,11 +6,12 @@
 // lives: 3 (darts501, Darts Corner) oder 5 (Tiny Monkey Games)
 // triple: true = ein Triple kostet zwei Leben (Tiny Monkey Games), false = nur Doppel zählen
 import { alive, drawNumbers } from './killer.js';
+import { tr, trn } from '../i18n.js';
 
 export const blindkiller = {
   id: 'blindkiller',
   title: () => 'Blind Killer',
-  subtitle: (cfg) => `${cfg.lives} Leben${cfg.triple ? ' · Triple −2' : ''}`,
+  subtitle: (cfg) => `${trn(cfg.lives, '1 Leben', '{n} Leben')}${cfg.triple ? ' · Triple −2' : ''}`,
   defaults: { lives: 3, triple: false },
   minPlayers: 2,
 

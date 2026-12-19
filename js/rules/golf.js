@@ -9,6 +9,7 @@
 // Gleichstand → Stechen über weitere Löcher (19, 20, danach Bull: Bull = Doppel, 25 = Single).
 // Die Quellen regeln den Gleichstand nicht.
 import { roundsLeg, roundActive, settle } from './rounds.js';
+import { tr, trn } from '../i18n.js';
 
 export const GOLF_TABLES = {
   gld: { 2: 1, 3: 2, 1: 3, miss: 5 },
@@ -20,7 +21,7 @@ export const golfTarget = (hole) => (hole <= 20 ? hole : 25);
 export const golf = {
   id: 'golf',
   title: () => 'Golf',
-  subtitle: (cfg) => `${cfg.holes} Löcher · ${cfg.count === 'best' ? 'bester Dart' : 'letzter Dart'}${cfg.table === 'darthelp' ? ' · Tabelle 1/3/4/5' : ''}`,
+  subtitle: (cfg) => `${tr('{n} Löcher', { n: cfg.holes })} · ${cfg.count === 'best' ? tr('bester Dart') : tr('letzter Dart')}${cfg.table === 'darthelp' ? ' · ' + tr('Tabelle 1/3/4/5') : ''}`,
   defaults: { holes: 9, table: 'gld', count: 'last' },
 
   initLeg: (cfg, n) => ({ ...roundsLeg(n, cfg.holes), strokes: Array(n).fill(0), cur: null }),

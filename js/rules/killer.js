@@ -5,13 +5,14 @@
 // zone: double  = nur das Doppel zählt, als ein Treffer
 //       segment = jedes Feld zählt, S = 1, D = 2, T = 3 Treffer
 // selfHit: true = trifft ein Killer die eigene Zahl, verliert er selbst ein Leben je Treffer.
+import { tr, trn } from '../i18n.js';
 
 export const alive = (leg) => leg.lives.map((l, i) => (l > 0 ? i : -1)).filter((i) => i >= 0);
 
 export const killer = {
   id: 'killer',
   title: () => 'Killer',
-  subtitle: (cfg) => `${cfg.lives} Leben · ${cfg.zone === 'double' ? 'Doppel' : 'ganzes Feld'}${cfg.selfHit ? '' : ' · ohne Eigentreffer'}`,
+  subtitle: (cfg) => `${trn(cfg.lives, '1 Leben', '{n} Leben')} · ${cfg.zone === 'double' ? tr('Doppel') : tr('ganzes Feld')}${cfg.selfHit ? '' : ' · ' + tr('ohne Eigentreffer')}`,
   defaults: { lives: 3, zone: 'double', selfHit: true },
   minPlayers: 2,
 

@@ -30,6 +30,7 @@
 //   Spielarten. Erobern, Zurückerobern und das Stechen auf Bull bleiben gleich. Die Wertung steht im Leg (leg.pts),
 //   weil score(leg, p) die config nicht bekommt.
 import { roundsLeg, roundActive, settle } from './rounds.js';
+import { tr, trn } from '../i18n.js';
 
 export const WAR_SETS = { cricket: [20, 19, 18, 17, 16, 15, 25], all: [...Array.from({ length: 20 }, (_, i) => i + 1), 25] };
 export const warFields = (cfg) => WAR_SETS[cfg.set] || WAR_SETS.cricket;
@@ -44,13 +45,13 @@ export const warScore = (leg, p) => (leg.pts
   ? Object.entries(leg.owner).reduce((a, [f, o]) => a + (o === p ? Number(f) : 0), 0)
   : warCount(leg, p));
 export const warRounds = (cfg) => cfg.style === 'rounds';
-const COUNT_LABEL = { marks: 'Marks', hits: 'Treffer' };
+const COUNT_LABEL = { marks: 'Marks', hits: tr('Treffer') };
 
 export const war = {
   id: 'war',
   title: () => 'War',
   subtitle: (cfg) => `${cfg.set === 'all' ? '1–20 + Bull' : '15–20 + Bull'} · ${warRounds(cfg)
-    ? `${cfg.rounds} Runden · zählt ${COUNT_LABEL[cfg.count] || 'Marks'}` : cfg.need === 1 ? '1 Treffer' : '3 Marks'}${warPoints(cfg) ? ' · Punktwert' : ''}`,
+    ? `${trn(cfg.rounds, '1 Runde', '{n} Runden')} · ${tr('zählt {x}', { x: COUNT_LABEL[cfg.count] || 'Marks' })}` : cfg.need === 1 ? tr('1 Treffer') : '3 Marks'}${warPoints(cfg) ? ' · ' + tr('Punktwert') : ''}`,
   defaults: { set: 'cricket', need: 3, style: 'hold' },
   minPlayers: 2,
 

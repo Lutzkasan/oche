@@ -1,5 +1,6 @@
 // IndexedDB-Speicher: players, games, meta. Export/Import als JSON für den Gerätewechsel.
 import { RULES, replay } from './engine.js';
+import { tr } from './i18n.js';
 const DB_NAME = 'oche';
 const DB_VERSION = 1;
 // Schema der Sicherung. 2 = Modi atc, shanghai, killer. 3 = zusätzlich bobs, halveit, c121.
@@ -29,7 +30,9 @@ const DB_VERSION = 1;
 // 12 = Bot-Profile (player.bot { level 1–100, adapt }), config.botLevels (Stärke je Spieler im Spiel), War mit
 //     config.score 'points' (Punktwert der Felder). Eine App mit Schema 11 würde Bots als Menschen führen und
 //     War nach Punktwert als Felderzählung nachspielen, also mit anderem Sieger.
-export const SCHEMA = 12;
+// 13 = Zweierteams in X01 und Cricket (config.team: Seite je Position in playerIds). Eine App mit Schema 12 würde
+//     Teamspiele als Einzelspiele mit vier Spielern nachspielen, also mit anderem Stand und Sieger.
+export const SCHEMA = 13;
 
 // Löschen hinterlässt einen Lösch-Vermerk statt den Eintrag zu entfernen. Grund: Der Import führt nach ID
 // zusammen. Ein spurlos gelöschter Eintrag käme mit jeder älteren Sicherung zurück. Der Vermerk trägt ein
@@ -148,12 +151,12 @@ export async function exportAll() {
 // Lösch-Vermerke werden wie Einträge zusammengeführt: der neuere Stand gewinnt, ob Vermerk oder Eintrag.
 export async function importAll(data) {
   if (!data || data.app !== 'oche' || !Array.isArray(data.players) || !Array.isArray(data.games)) {
-    throw new Error('Das ist keine Oche-Sicherung.');
+    throw new Error(tr('Das ist keine Oche-Sicherung.'));
   }
   // Object.hasOwn statt RULES[m]: Ein Modus namens 'constructor' fände sonst die geerbte Eigenschaft und gälte als bekannt.
   const unknown = [...new Set(data.games.filter((g) => g && typeof g.id === 'string' && !isDeleted(g) && typeof g.mode === 'string').map((g) => g.mode).filter((m) => !Object.hasOwn(RULES, m)))];
   if (data.schema > SCHEMA || unknown.length) {
-    throw new Error('Die Sicherung stammt aus einer neueren App-Version' + (unknown.length ? ` (Spielmodus ${unknown.join(', ')})` : '') + '. Bitte zuerst die App aktualisieren.');
+    throw new Error(tr('Die Sicherung stammt aus einer neueren App-Version') + (unknown.length ? ` (${tr('Spielmodus')} ${unknown.join(', ')})` : '') + '. ' + tr('Bitte zuerst die App aktualisieren.'));
   }
   const clean = sanitize(data);
   const db = await open();
@@ -170,7 +173,7 @@ export async function importAll(data) {
       t.onerror = () => reject(t.error);
       // Bricht die Transaktion beim Abschluss ab (voller Speicher), feuert nur abort. Ohne diese Zeile
       // blieb der Import dann ohne Erfolg und ohne Fehlermeldung hängen. tx() weiter oben hatte sie schon.
-      t.onabort = () => reject(t.error || new Error('Speichern abgebrochen.'));
+      t.onabort = () => reject(t.error || new Error(tr('Speichern abgebrochen.')));
     });
   }
   return counts;
@@ -205,7 +208,7 @@ export async function resetAll() {
     for (const s of ['players', 'games', 'meta']) t.objectStore(s).clear();
     t.oncomplete = resolve;
     t.onerror = () => reject(t.error);
-    t.onabort = () => reject(t.error || new Error('Zurücksetzen abgebrochen.'));
+    t.onabort = () => reject(t.error || new Error(tr('Zurücksetzen abgebrochen.')));
   });
 }
 

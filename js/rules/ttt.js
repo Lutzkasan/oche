@@ -7,6 +7,7 @@
 // ist das immer eindeutig. Die Pub-Regel „Unentschieden" kennt die Engine nicht, ein Leg braucht einen Sieger.
 // Genau zwei Spieler.
 import { drawNumbers } from './killer.js';
+import { tr, trn } from '../i18n.js';
 
 export const LINES = [[0, 1, 2], [3, 4, 5], [6, 7, 8], [0, 3, 6], [1, 4, 7], [2, 5, 8], [0, 4, 8], [2, 4, 6]];
 
@@ -20,7 +21,7 @@ const markValue = (d, need) => (need === 1 ? 1 : d.s === 25 ? d.m : d.m);
 export const ttt = {
   id: 'ttt',
   title: () => 'Tic-Tac-Toe',
-  subtitle: (cfg) => (cfg.need === 1 ? '1 Treffer je Feld' : `${cfg.need} Marks je Feld`),
+  subtitle: (cfg) => (cfg.need === 1 ? tr('1 Treffer je Feld') : tr('{n} Marks je Feld', { n: cfg.need })),
   defaults: { need: 1 },
   minPlayers: 2,
   maxPlayers: 2,

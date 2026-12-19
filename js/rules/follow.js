@@ -25,6 +25,7 @@
 //   Keine Taste „Passen“. Fehlt pass (Spiele bis 0.8.1), ist Passen erlaubt wie bisher.
 // Wer keine Leben mehr hat, scheidet aus, der Letzte gewinnt.
 // Grenze der Eingabe: Single innen und außen sind ein Feld. Darts Corner trennt sie („big single").
+import { tr, trn } from '../i18n.js';
 
 const same = (a, b) => a && b && a.s === b.s && a.m === b.m;
 export const passAllowed = (cfg) => cfg.pass !== false;
@@ -38,7 +39,7 @@ export const alive = (leg) => leg.lives.map((l, i) => (l > 0 ? i : -1)).filter((
 export const follow = {
   id: 'follow',
   title: () => 'Follow the Leader',
-  subtitle: (cfg) => `${cfg.lives} Leben${cfg.set === 'first' ? '' : ' · letzter Dart legt fest'}${passAllowed(cfg) ? '' : ' · ohne Passen'}`,
+  subtitle: (cfg) => `${trn(cfg.lives, '1 Leben', '{n} Leben')}${cfg.set === 'first' ? '' : ' · ' + tr('letzter Dart legt fest')}${passAllowed(cfg) ? '' : ' · ' + tr('ohne Passen')}`,
   defaults: { lives: 3 },
   minPlayers: 2,
 

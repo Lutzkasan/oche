@@ -6,11 +6,12 @@
 // out:  'any' = beliebiges Feld zum Beenden (Standard), 'double' = Doppel zum Beenden (Variante WDF)
 // Zurückgesetzte Gegner bleiben bei 0, auch wenn die Aufnahme später überworfen wird. Die Quellen
 // prüfen den Gleichstand während der Aufnahme („during your turn"), nicht an ihrem Ende.
+import { tr, trn } from '../i18n.js';
 
 export const gotcha = {
   id: 'gotcha',
   title: (cfg) => `Gotcha ${cfg.goal}`,
-  subtitle: (cfg) => `${cfg.over === 'back' ? 'Überschuss zurück' : 'Überwerfen = Bust'}${cfg.out === 'double' ? ' · Double Out' : ''}`,
+  subtitle: (cfg) => `${cfg.over === 'back' ? tr('Überschuss zurück') : tr('Überwerfen = Bust')}${cfg.out === 'double' ? ' · Double Out' : ''}`,
   defaults: { goal: 301, over: 'bust', out: 'any' },
   minPlayers: 2,
 

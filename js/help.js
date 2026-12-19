@@ -1,8 +1,11 @@
 // Spielerklärungen für alle Modi. Eine Stelle je Modus: Ziel, Ablauf einer Runde, Wertung, Sieg,
 // Bedeutung jeder Setup-Option (Schlüssel wie in modes.js) und ein kurzes Beispiel.
 // Fachbegriffe erklärt TERMS. Die App hängt an jede Erklärung die Begriffe an, die darin vorkommen.
+// Englisch steht in help-en.js (ab 0.13.0). TERMS und HELP liefern die Fassung der eingestellten Sprache.
+import { LANG } from './i18n.js';
+import { TERMS_EN, HELP_EN } from './help-en.js';
 
-export const TERMS = {
+const TERMS_DE = {
   Runde: 'Deine drei Darts hintereinander. Danach ist der Nächste dran. Im Turnierdarts heißt das „Aufnahme".',
   Leg: 'Ein einzelnes Spiel. Wer es gewinnt, bekommt ein Leg. „First to 3" heißt: Wer zuerst 3 Legs hat, gewinnt das Match.',
   Set: 'Mehrere Legs bilden ein Set. Mit Sets gewinnt, wer zuerst die eingestellte Zahl Sets hat.',
@@ -26,7 +29,7 @@ export const TERMS = {
   Vorwahl: 'Das Tastenfeld wählt Double bzw. Triple schon vor, weil in diesem Spiel nur dieser Ring zählt. Hast du ein Single getroffen, tippe die Taste weg und dann die Zahl. Die Vorwahl kommt mit jedem Dart wieder. 25 und Bull haben eigene Tasten.',
 };
 
-export const HELP = {
+const HELP_DE = {
   x01: {
     goal: 'Bring deinen Punktestand vom Startwert genau auf 0.',
     turn: 'Du wirfst drei Darts. Ihre Werte ziehst du vom Rest ab. Double zählt doppelt, Triple dreifach.',
@@ -35,6 +38,7 @@ export const HELP = {
     opts: {
       start: 'Mit wie vielen Punkten jeder startet.',
       in: 'Single In: Jeder Dart zählt sofort. Double In: Deine Darts zählen erst ab dem ersten Doppel. Master In: Doppel oder Triple öffnet.',
+      teams: 'Einzeln: Jeder spielt für sich. Zweierteams: Je zwei Spieler teilen sich einen Punktestand und werfen abwechselnd. Die Reihenfolge der Auswahl ist die Wurfreihenfolge: Bei vier Spielern bilden der 1. und 3. ein Team, der 2. und 4. das andere, geworfen wird 1, 2, 3, 4. In der Statistik zählen deine eigenen Darts, der Sieg zählt für beide im Team.',
       out: 'Single Out: Jeder Dart darf beenden. Double Out: Der letzte Dart muss ein Doppel sein. Master Out: Doppel oder Triple.',
     },
     example: 'Du hast noch 40 bei Double Out. D20 gewinnt das Leg. 20 und dann D10 auch. Triffst du 20 und 19, bleibt 1: Bust, du stehst wieder bei 40.',
@@ -46,6 +50,7 @@ export const HELP = {
     win: 'Wer alle Felder zu hat und mindestens so viele Punkte wie jeder Gegner, gewinnt das Leg.',
     opts: {
       variant: 'Standard: Überzählige Treffer zählen für dich, die höchste Punktzahl gewinnt. Cut-Throat: Überzählige Treffer geben jedem Gegner mit offenem Feld Punkte. Dann gewinnt die niedrigste Punktzahl.',
+      teams: 'Einzeln: Jeder spielt für sich. Zweierteams: Je zwei Spieler teilen sich einen Punktestand und werfen abwechselnd. Die Reihenfolge der Auswahl ist die Wurfreihenfolge: Bei vier Spielern bilden der 1. und 3. ein Team, der 2. und 4. das andere, geworfen wird 1, 2, 3, 4. In der Statistik zählen deine eigenen Darts, der Sieg zählt für beide im Team.',
       crNums: '15–20 + Bull: die üblichen Felder. Zufall: Jedes Leg bekommt sechs ausgeloste Zahlen aus 1 bis 20, Bull kommt immer dazu (so spielen es DARTSLIVE-Automaten als „Random Cricket"). Sonst gelten alle Regeln wie oben. Kombinierbar mit Cut-Throat.',
     },
     example: 'Deine 20 ist zu, die deines Gegners nicht. Du triffst T20: 60 Punkte für dich. Bei Cut-Throat bekommt er die 60.',
@@ -366,3 +371,7 @@ export const HELP = {
     example: 'Auf die 12 triffst du 12, D12 und T12: 72 Punkte plus 100 für den Shanghai.',
   },
 };
+
+export const TERMS = LANG === 'en' ? TERMS_EN : TERMS_DE;
+export const HELP = LANG === 'en' ? HELP_EN : HELP_DE;
+export { TERMS_DE, HELP_DE };

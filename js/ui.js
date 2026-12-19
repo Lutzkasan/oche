@@ -1,6 +1,7 @@
 // Gemeinsamer Zustand und Bausteine der Oberfläche. app.js (Ansichten, Aktionen) und modes.js (alles je Modus)
 // greifen beide darauf zu. MODES füllt modes.js beim Laden, damit ui.js modes.js nicht importieren muss.
 import { dartLabel } from './engine.js';
+import { tr, trn, LANG, LOCALE } from './i18n.js';
 
 // 32 Spielerfarben, auf dem dunklen Hintergrund unterscheidbar. Die ersten 16 sind die bisherigen (bis 0.10.0),
 // die zweiten 16 kamen mit 0.11.0 dazu (Wunsch des Nutzers: doppelt so viele). Die Reihenfolge bestimmt, welche
@@ -19,30 +20,49 @@ export const S = {
   setup: null, statsFor: null, newColor: COLORS[0],
   statsFilter: null, heatSel: null,
   persisted: null, lastExport: null,
-  prefs: { speech: false }, newBotLevel: 40, botPaused: false,
+  prefs: { speech: false }, newBotLevel: 40, newBotColor: COLORS[0], botPaused: false,
   // Einträge, die sich nicht lesen lassen. Sie bleiben im Speicher und in jeder Sicherung, die App überspringt sie.
   broken: { players: [], games: [] },
 };
 
 export const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 export const uid = () => (crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2));
-export const num = (v, d = 1) => (v == null || isNaN(v) ? '–' : v.toFixed(d).replace('.', ','));
-export const pct = (v) => (v == null ? '–' : Math.round(v * 100) + ' %');
-export const day = (ts) => (ts ? new Date(ts).toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit', year: '2-digit' }) : '–');
+export const num = (v, d = 1) => (v == null || isNaN(v) ? '–' : LANG === 'en' ? v.toFixed(d) : v.toFixed(d).replace('.', ','));
+export const pct = (v) => (v == null ? '–' : Math.round(v * 100) + (LANG === 'en' ? '%' : ' %'));
+export const day = (ts) => (ts ? new Date(ts).toLocaleDateString(LOCALE, { day: '2-digit', month: '2-digit', year: '2-digit' }) : '–');
 export const tLabel = (t) => (t === 25 ? 'Bull' : String(t));
 export const signed = (v) => (v > 0 ? '+' + v : v < 0 ? '−' + -v : '0');
 export const sumBy = (t, k) => t.infos.reduce((a, x) => a + (x[k] || 0), 0);
 export const ALL_NUMS = Array.from({ length: 20 }, (_, i) => i + 1);
 
 // Ein vergessenes Profil gibt es nicht mehr. Seine Spiele bleiben für die Mitspieler, dort steht dieser Platzhalter.
-export const FORGOTTEN = { name: 'Vergessen', color: '#5b6474' };
+export const FORGOTTEN = { name: tr('Vergessen'), color: '#5b6474' };
 export const player = (id) => S.players.find((p) => p.id === id) || FORGOTTEN;
-export const pcolor = (p) => player(S.game.playerIds[p]).color;
-// Anzeigename: Bots mit Kennzeichen (ab 0.11.0)
-export const dname = (pl) => (pl.bot ? BOT_MARK + ' ' : '') + pl.name;
-export const pname = (p) => dname(player(S.game.playerIds[p]));
-// Bot-Kennzeichen vor Namen (Spielerliste, Auswahl, Brett)
-export const BOT_MARK = '🤖';
+export const pcolor = (p) => sideOf(S.game, p).color;
+// Bot-Symbol (ab 0.11.1, Wunsch des Nutzers): Roboterkopf, Ohren und Antennenkugel in der Farbe des Bots.
+// Ersetzt das Emoji 🤖 aus 0.11.0. Farben stammen aus COLORS und sind geprüft (db.js), daher direkt im SVG.
+export const botIcon = (pl) => `<svg class="boticon" viewBox="0 0 24 24" role="img" aria-label="Bot"><rect x="0.8" y="9" width="3.4" height="7.5" rx="1.4" fill="${pl.color}"/><rect x="19.8" y="9" width="3.4" height="7.5" rx="1.4" fill="${pl.color}"/><path d="M12 3v3" stroke="#cfd6d3" stroke-width="1.6"/><circle cx="12" cy="2.6" r="1.9" fill="${pl.color}"/><rect x="4" y="5.6" width="16" height="15" rx="4" fill="#cfd6d3"/><circle cx="9" cy="12" r="1.9" fill="#14181a"/><circle cx="15" cy="12" r="1.9" fill="#14181a"/><rect x="8.5" y="16" width="7" height="1.8" rx=".9" fill="#14181a"/></svg>`;
+// Name als HTML, Bots mit Symbol davor. Teams haben kein bot-Feld, ihre Mitglieder zeigt sideName.
+export const nameHtml = (pl) => (pl.bot ? botIcon(pl) : '') + esc(pl.name);
+// Seite p eines Spiels (ab 0.12.0): ohne Teams der Spieler, mit Teams { name „Anna & Ben“, color der ersten, members }.
+// Regeln, Brett und Ergebnis zählen in Seiten, Statistik und Bots in Spielern (engine.js, who).
+export const sideIds = (g, p) => (Array.isArray(g.config.team) ? g.playerIds.filter((_, i) => g.config.team[i] === p) : [g.playerIds[p]]);
+export const sideCount = (g) => (Array.isArray(g.config.team) ? new Set(g.config.team).size : g.playerIds.length);
+export function sideOf(g, p) {
+  const ids = sideIds(g, p);
+  if (ids.length === 1) return player(ids[0]);
+  const members = ids.map(player);
+  return { name: members.map((m) => m.name).join(' & '), color: members[0].color, team: true, members, ids };
+}
+export const sides = (g) => Array.from({ length: sideCount(g) }, (_, p) => sideOf(g, p));
+// Hat id in g gewonnen? Mit Teams gewinnt die ganze Seite (winnerId ist ihr erstes Mitglied).
+export const isWinner = (g, id) => {
+  if (!g.winnerId) return false;
+  if (!Array.isArray(g.config.team)) return id === g.winnerId;
+  const t = g.config.team;
+  return t[g.playerIds.indexOf(id)] === t[g.playerIds.indexOf(g.winnerId)];
+};
+export const pname = (p) => sideOf(S.game, p).name;
 export const isBot = (pl) => Boolean(pl?.bot);
 
 // Enter im Eingabefeld löst den Standardknopf des Formulars aus, und das ist der erste Submit-Knopf im Dokument.
@@ -125,15 +145,19 @@ export function legSetLine(st, p) {
   return st.cfg.sets > 1 ? `S ${st.sets[p]} · L ${st.legs[p]}` : st.cfg.legs > 1 ? `Legs ${st.legs[p]}` : '';
 }
 
+// Teams: Namen der Mitglieder, wer gerade wirft, ist hervorgehoben
+export const sideName = (st, p, pl) => (pl.team
+  ? pl.members.map((m, k) => `<span class="${st.current === p && st.who === st.members[p][k] && !st.finished ? 'thrower' : ''}">${nameHtml(m)}</span>`).join(' & ')
+  : nameHtml(pl));
 export function cardHead(st, p, pl, extra = '') {
-  return `<div class="p-head"><span class="p-name">${esc(dname(pl))}</span>${extra}<span class="p-ls">${legSetLine(st, p)}</span></div>`;
+  return `<div class="p-head"><span class="p-name">${sideName(st, p, pl)}</span>${extra}<span class="p-ls">${legSetLine(st, p)}</span></div>`;
 }
 
 // Gemeinsames Raster der Spielerkarten. card(p, pl, active) liefert Klassen, Inhalt über und Inhalt unter den
 // Aufnahme-Slots und optional eine Marke im Kopf (head).
 export function playerGrid(st, card) {
-  return `<div class="pgrid n${Math.min(st.n, 5)}">${S.game.playerIds.map((id, p) => {
-    const pl = player(id), active = st.current === p && !st.finished;
+  return `<div class="pgrid n${Math.min(st.n, 5)}">${sides(S.game).map((pl, p) => {
+    const active = st.current === p && !st.finished;
     const { cls = '', body, after = '', head = '' } = card(p, pl, active);
     return `<article class="pcard ${active ? 'active' : ''} ${cls}" style="--pc:${pl.color}">${cardHead(st, p, pl, head)}${body}${active ? turnSlots(st) : ''}${after}</article>`;
   }).join('')}</div>`;
@@ -151,9 +175,9 @@ export const roundTrack = (st, p, labels, ok = (t) => t?.infos.some((x) => x.hit
 };
 // Zielleiste für Spiele mit Position (Around the Clock, Chase the Dragon, Nine Lives)
 export const posTrack = (labels, pos) => `<div class="track" style="--cnt:${labels.length}">${labels.map((t, i) => `<i class="${i < pos ? 'on' : i === pos ? 'cur' : ''}">${t}</i>`).join('')}</div>`;
-export const pips = (total, on) => `<div class="lives" aria-label="${on} Leben">${Array.from({ length: total }, (_, i) => `<i class="${i < on ? 'on' : ''}"></i>`).join('')}</div>`;
+export const pips = (total, on) => `<div class="lives" aria-label="${trn(on, '1 Leben', '{n} Leben')}">${Array.from({ length: total }, (_, i) => `<i class="${i < on ? 'on' : ''}"></i>`).join('')}</div>`;
 export const tiebreakNote = (st, p) => {
   const c = st.leg.contenders;
-  return c ? (c.includes(p) ? '<div class="p-note">Im Stechen</div>' : '') : '';
+  return c ? (c.includes(p) ? `<div class="p-note">${tr('Im Stechen')}</div>` : '') : '';
 };
 export const checkoutHint = (co) => (co ? `<div class="checkout">${co.map((x) => `<span>${x}</span>`).join('')}</div>` : '');

@@ -16,6 +16,7 @@
 // auch dann, weil turnEnd nach dem Sieg noch aufgerufen wird (Sieger blieb richtig, „Zurück" zählte eins zu viel).
 // Nicht dasselbe wie Steeplechase (darthelp, GLD Products, dartbase): Dort zählt nur das innere Single,
 // Hürden verlangen ein Triple, und wer eine Hürde dreimal verfehlt, scheidet aus. Nicht eingebaut.
+import { tr, trn } from '../i18n.js';
 
 export const STEEPLE = [...Array.from({ length: 20 }, (_, i) => i + 1), 25];
 export const steepleTarget = (leg, p) => STEEPLE[leg.pos[p]] ?? null;
@@ -23,7 +24,7 @@ export const steepleTarget = (leg, p) => STEEPLE[leg.pos[p]] ?? null;
 export const steeples = {
   id: 'steeples',
   title: () => 'Steeples',
-  subtitle: (cfg) => ({ miss: 'Runde ohne Treffer: ein Feld zurück', one: 'Fehltreffer: ein Feld zurück', start: 'Fehltreffer: zurück auf Rundenbeginn', none: 'ohne Strafe' }[cfg.back]),
+  subtitle: (cfg) => ({ miss: tr('Runde ohne Treffer: ein Feld zurück'), one: tr('Fehltreffer: ein Feld zurück'), start: tr('Fehltreffer: zurück auf Rundenbeginn'), none: tr('ohne Strafe') }[cfg.back]),
   defaults: { back: 'miss' },
 
   // hit: Hat der Spieler in der laufenden Runde das Ziel getroffen? ('miss')

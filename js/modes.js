@@ -19,6 +19,7 @@
 //   setupExtra(s)     zusätzliches Eingabefeld im Setup (optional, Shooting Gallery: eigene Ziele, ab 0.10.0)
 //   setupCheck(s)     Grund, warum das Spiel so nicht starten kann, sonst leer (optional)
 import { matchLine, dartLabel } from './engine.js';
+import { tr, trn, LANG } from './i18n.js';
 import { suggestCheckout } from './checkout.js';
 import { atcTargets, chaseTargets, chaseLabel } from './rules/atc.js';
 import { shanghaiTarget } from './rules/shanghai.js';
@@ -38,11 +39,12 @@ import { COUNTUP_ROUNDS } from './rules/countup.js';
 import { snTable, snIsRed, snValue, snColourName, snOn, snNeedsCall } from './rules/snooker.js';
 import {
   S, MODES, esc, num, pct, tLabel, signed, sumBy, ALL_NUMS, player, pcolor, pname,
-  MARK_SVG, turnSlots, legSetLine, playerGrid, legTurns, roundTrack, posTrack, pips, tiebreakNote, checkoutHint, dname,
+  MARK_SVG, turnSlots, legSetLine, playerGrid, legTurns, roundTrack, posTrack, pips, tiebreakNote, checkoutHint, nameHtml, sides, sideName,
 } from './ui.js';
 
-export const GROUPS = [['classic', 'Klassiker'], ['party', 'Party'], ['training', 'Training']];
-const B = [[1, 'Ja'], [0, 'Nein']];
+export const GROUPS = [['classic', tr('Klassiker')], ['party', 'Party'], ['training', 'Training']];
+const B = [[1, tr('Ja')], [0, tr('Nein')]];
+const PCT = LANG === 'en' ? '%' : ' %'; // Einheit hinter Prozentwerten in „Letzte Matches“
 
 // ---------- Bretter ----------
 function boardX01(st) {
@@ -53,9 +55,9 @@ function boardX01(st) {
     const last = ml.last ? (ml.last.bust ? 'Bust' : ml.last.points) : '–';
     return {
       body: `<div class="p-rem">${rem}</div>
-      <div class="p-meta"><span>Ø <b>${num(ml.avg)}</b></span><span>Letzte <b>${last}</b></span><span>Darts <b>${st.legDarts[p]}</b></span></div>`,
+      <div class="p-meta"><span>Ø <b>${num(ml.avg)}</b></span><span>${tr('Letzte')} <b>${last}</b></span><span>${tr('Darts')} <b>${st.legDarts[p]}</b></span></div>`,
       after: `${hint}
-      ${!st.leg.opened[p] && st.cfg.in !== 'single' ? `<div class="p-note">${st.cfg.in === 'double' ? 'Doppel' : 'Doppel/Triple'} zum Einstieg</div>` : ''}`,
+      ${!st.leg.opened[p] && st.cfg.in !== 'single' ? `<div class="p-note">${st.cfg.in === 'double' ? tr('Doppel zum Einstieg') : tr('Doppel/Triple zum Einstieg')}</div>` : ''}`,
     };
   });
 }
@@ -67,13 +69,13 @@ function boardMarks(st) {
   const closed = (p) => rows.filter((r) => leg.marks[p][r.key] >= NEED).length;
   const allClosed = (r) => leg.marks.every((m) => m[r.key] >= NEED);
   return `<div class="cboard" style="--cols:${st.n}">
-    <div class="c-row c-head"><span></span>${g.playerIds.map((id, p) => {
-      const pl = player(id), active = st.current === p && !st.finished;
-      return `<span class="c-player ${active ? 'active' : ''}" style="--pc:${pl.color}"><b>${esc(dname(pl))}</b><em>${scored ? leg.score[p] : `${closed(p)}/${rows.length}`}</em><small>${legSetLine(st, p)} MPR ${num(matchLine(st, p).mpr, 2)}</small></span>`;
+    <div class="c-row c-head"><span></span>${sides(g).map((pl, p) => {
+      const active = st.current === p && !st.finished;
+      return `<span class="c-player ${active ? 'active' : ''}" style="--pc:${pl.color}"><b>${sideName(st, p, pl)}</b><em>${scored ? leg.score[p] : `${closed(p)}/${rows.length}`}</em><small>${legSetLine(st, p)} MPR ${num(matchLine(st, p).mpr, 2)}</small></span>`;
     }).join('')}</div>
     ${rows.map((r) => `<div class="c-row ${allClosed(r) ? 'closed' : ''}"><span class="c-num">${r.label}</span>
-      ${g.playerIds.map((_, p) => `<span class="c-mark m${Math.min(leg.marks[p][r.key], 3)} ${st.current === p ? 'active' : ''}">${MARK_SVG[Math.min(leg.marks[p][r.key], 3)]}</span>`).join('')}</div>`).join('')}
-    ${st.turn ? `<div class="c-turn" style="--pc:${pcolor(st.current)}"><span>${esc(pname(st.current))}</span>${turnSlots(st)}</div>` : ''}
+      ${sides(g).map((_, p) => `<span class="c-mark m${Math.min(leg.marks[p][r.key], 3)} ${st.current === p ? 'active' : ''}">${MARK_SVG[Math.min(leg.marks[p][r.key], 3)]}</span>`).join('')}</div>`).join('')}
+    ${st.turn ? `<div class="c-turn" style="--pc:${pcolor(st.current)}"><span>${nameHtml(player(g.playerIds[st.who]))}</span>${turnSlots(st)}</div>` : ''}
   </div>`;
 }
 
@@ -82,9 +84,9 @@ function boardSeq(labels, fmtCur) {
   return (st) => playerGrid(st, (p) => {
     const pos = st.leg.pos[p], ml = matchLine(st, p), lab = labels(st.cfg);
     return {
-      body: `<div class="p-rem">${pos < lab.length ? `<span class="p-lbl">Ziel</span>${fmtCur(st.cfg, pos)}` : '✓'}</div>
+      body: `<div class="p-rem">${pos < lab.length ? `<span class="p-lbl">${tr('Ziel')}</span>${fmtCur(st.cfg, pos)}` : '✓'}</div>
       ${posTrack(lab, pos)}
-      <div class="p-meta"><span>Quote <b>${pct(ml.hitRate)}</b></span><span>Geschafft <b>${pos}/${lab.length}</b></span><span>Darts <b>${st.legDarts[p]}</b></span></div>`,
+      <div class="p-meta"><span>${tr('Quote')} <b>${pct(ml.hitRate)}</b></span><span>${tr('Geschafft')} <b>${pos}/${lab.length}</b></span><span>${tr('Darts')} <b>${st.legDarts[p]}</b></span></div>`,
     };
   });
 }
@@ -100,8 +102,8 @@ function boardShanghai(st) {
     return {
       cls: out ? 'out' : '',
       body: `<div class="p-rem">${st.leg.score[p]}</div>
-      <div class="p-meta"><span>Runden <b>${st.leg.rounds[p]}</b></span><span>Ø/Runde <b>${num(ml.ppr)}</b></span><span>Quote <b>${pct(ml.hitRate)}</b></span></div>
-      ${cont && !out ? '<div class="p-note">Im Stechen</div>' : ''}`,
+      <div class="p-meta"><span>${tr('Runden')} <b>${st.leg.rounds[p]}</b></span><span>${tr('Ø/Runde')} <b>${num(ml.ppr)}</b></span><span>${tr('Quote')} <b>${pct(ml.hitRate)}</b></span></div>
+      ${cont && !out ? '<div class="p-note">' + tr('Im Stechen') + '</div>' : ''}`,
     };
   });
 }
@@ -113,10 +115,10 @@ function boardKiller(st) {
     const need = cfg.zone === 'double' ? 'D' + cfg.numbers[p] : cfg.numbers[p];
     return {
       cls: out ? 'out' : '',
-      body: `<div class="p-rem"><span class="p-lbl">Zahl</span>${cfg.numbers[p]}</div>
+      body: `<div class="p-rem"><span class="p-lbl">${tr('Zahl')}</span>${cfg.numbers[p]}</div>
       ${pips(cfg.lives, lives)}
-      <div class="p-note">${out ? 'Raus' : st.leg.killer[p] ? '<span class="badge">Killer</span>' : `Braucht ${need} zum Killer`}</div>
-      <div class="p-meta"><span>Leben genommen <b>${ml.taken}</b></span><span>Darts <b>${st.legDarts[p]}</b></span></div>`,
+      <div class="p-note">${out ? tr('Raus') : st.leg.killer[p] ? '<span class="badge">' + tr('Killer') + '</span>' : tr('Braucht {x} zum Killer', { x: need })}</div>
+      <div class="p-meta"><span>${tr('Leben genommen')} <b>${ml.taken}</b></span><span>${tr('Darts')} <b>${st.legDarts[p]}</b></span></div>`,
     };
   });
 }
@@ -135,9 +137,9 @@ function boardBlind(st) {
       const out = leg.lives[p] <= 0;
       return {
         cls: out ? 'out' : '',
-        body: `<div class="p-note">${out ? `Raus · Zahl ${cfg.numbers[p]}` : 'Im Spiel'}</div>
-        <div class="p-meta"><span>Leben genommen <b>${matchLine(st, p).taken}</b></span><span>Darts <b>${st.legDarts[p]}</b></span></div>`,
-        after: active ? '<button class="btn sm peek" data-a="peek">Meine Zahl ansehen</button>' : '',
+        body: `<div class="p-note">${out ? tr('Raus · Zahl {n}', { n: cfg.numbers[p] }) : tr('Im Spiel')}</div>
+        <div class="p-meta"><span>${tr('Leben genommen')} <b>${matchLine(st, p).taken}</b></span><span>${tr('Darts')} <b>${st.legDarts[p]}</b></span></div>`,
+        after: active ? '<button class="btn sm peek" data-a="peek">' + tr('Meine Zahl ansehen') + '</button>' : '',
       };
     })}</div>`;
 }
@@ -152,8 +154,8 @@ function boardBobs(st) {
       cls: out ? 'out' : '',
       body: `<div class="p-rem">${leg.score[p]}</div>
       ${roundTrack(st, p, labels)}
-      <div class="p-meta"><span>Ziel <b>${leg.rounds[p] < leg.stage ? (t === 25 ? 'Bull' : 'D' + t) : '✓'}</b></span><span>Quote <b>${pct(ml.hitRate)}</b></span><span>Darts <b>${st.legDarts[p]}</b></span></div>
-      ${leg.out[p] && !leg.contenders ? '<div class="p-note">Raus, unter 0</div>' : tiebreakNote(st, p)}`,
+      <div class="p-meta"><span>${tr('Ziel')} <b>${leg.rounds[p] < leg.stage ? (t === 25 ? 'Bull' : 'D' + t) : '✓'}</b></span><span>${tr('Quote')} <b>${pct(ml.hitRate)}</b></span><span>${tr('Darts')} <b>${st.legDarts[p]}</b></span></div>
+      ${leg.out[p] && !leg.contenders ? '<div class="p-note">' + tr('Raus, unter 0') + '</div>' : tiebreakNote(st, p)}`,
     };
   });
 }
@@ -167,7 +169,7 @@ function boardHalveit(st) {
       cls: out ? 'out' : '',
       body: `<div class="p-rem">${leg.score[p]}</div>
       ${roundTrack(st, p, labels)}
-      <div class="p-meta"><span>Ziel <b>${leg.rounds[p] < leg.stage ? halveLabel(halveTarget(leg, p, st.cfg)) : '✓'}</b></span><span>Quote <b>${pct(ml.hitRate)}</b></span><span>Halbiert <b>${ml.halved}</b></span></div>
+      <div class="p-meta"><span>${tr('Ziel')} <b>${leg.rounds[p] < leg.stage ? halveLabel(halveTarget(leg, p, st.cfg)) : '✓'}</b></span><span>${tr('Quote')} <b>${pct(ml.hitRate)}</b></span><span>${tr('Halbiert')} <b>${ml.halved}</b></span></div>
       ${tiebreakNote(st, p)}`,
     };
   });
@@ -177,11 +179,11 @@ function boardC121(st) {
   return playerGrid(st, (p, pl, active) => {
     const leg = st.leg, cfg = st.cfg;
     const done = leg.rounds[p] >= leg.stage;
-    const lock = leg.floor[p] > cfg.start ? ` · gesichert ${leg.floor[p]}` : '';
+    const lock = leg.floor[p] > cfg.start ? ` · ${tr('gesichert')} ${leg.floor[p]}` : '';
     return {
       cls: leg.contenders && !leg.contenders.includes(p) ? 'out' : '',
-      body: `<div class="p-rem">${done ? '✓' : `<span class="p-lbl">Ziel ${leg.target[p]}${lock}</span>${leg.rem[p]}`}</div>
-      <div class="p-meta"><span>Versuch <b>${Math.min(leg.rounds[p] + 1, leg.stage)}/${leg.stage}</b></span><span>Darts <b>${leg.attemptDarts[p]}/${cfg.turns * 3}</b></span><span>Bestes <b>${leg.best[p] || '–'}</b></span><span>Checks <b>${leg.checks[p]}</b></span></div>
+      body: `<div class="p-rem">${done ? '✓' : `<span class="p-lbl">${tr('Ziel')} ${leg.target[p]}${lock}</span>${leg.rem[p]}`}</div>
+      <div class="p-meta"><span>${tr('Versuch')} <b>${Math.min(leg.rounds[p] + 1, leg.stage)}/${leg.stage}</b></span><span>${tr('Darts')} <b>${leg.attemptDarts[p]}/${cfg.turns * 3}</b></span><span>${tr('Bestes')} <b>${leg.best[p] || '–'}</b></span><span>${tr('Checks')} <b>${leg.checks[p]}</b></span></div>
       ${tiebreakNote(st, p)}`,
       after: active ? checkoutHint(suggestCheckout(leg.rem[p], 3 - st.turn.darts.length, 'double')) : '',
     };
@@ -191,11 +193,11 @@ function boardC121(st) {
 // „0 oder drunter": Ab welchem Wurf checkt ein einzelner Dart den Rest? Leer, solange kein Dart reicht.
 function underHint(rem, out) {
   const note = (t) => `<div class="p-note">${t}</div>`;
-  if (out === 'single') return rem <= 60 ? note(`Jeder Dart ab ${rem} Punkten checkt`) : '';
+  if (out === 'single') return rem <= 60 ? note(tr('Jeder Dart ab {n} Punkten checkt', { n: rem })) : '';
   const parts = [];
-  if (rem <= 40) parts.push(`Doppel ab D${Math.ceil(rem / 2)}`); else if (rem <= 50) parts.push('Bull');
-  if (out === 'master' && rem <= 60) parts.push(`Triple ab T${Math.ceil(rem / 3)}`);
-  return parts.length ? note(parts.join(' oder ') + ' checkt') : '';
+  if (rem <= 40) parts.push(tr('Doppel ab D{n}', { n: Math.ceil(rem / 2) })); else if (rem <= 50) parts.push('Bull');
+  if (out === 'master' && rem <= 60) parts.push(tr('Triple ab T{n}', { n: Math.ceil(rem / 3) }));
+  return parts.length ? note(tr('{x} checkt', { x: parts.join(tr(' oder ')) })) : '';
 }
 
 function boardGallery(st) {
@@ -205,8 +207,8 @@ function boardGallery(st) {
     const done = leg.rounds[p] >= leg.stage;
     return {
       cls: leg.contenders && !leg.contenders.includes(p) ? 'out' : '',
-      body: `<div class="p-rem">${done ? '✓' : `<span class="p-lbl">Ziel ${leg.target[p]}</span>${leg.rem[p]}`}</div>
-      <div class="p-meta"><span>Punkte <b>${leg.score[p]}</b></span><span>Versuch <b>${Math.min(leg.rounds[p] + 1, leg.stage)}/${leg.stage}</b></span><span>Darts <b>${leg.attemptDarts[p]}/9</b></span><span>Checks <b>${ml.checks}</b></span></div>
+      body: `<div class="p-rem">${done ? '✓' : `<span class="p-lbl">${tr('Ziel')} ${leg.target[p]}</span>${leg.rem[p]}`}</div>
+      <div class="p-meta"><span>${tr('Punkte')} <b>${leg.score[p]}</b></span><span>${tr('Versuch')} <b>${Math.min(leg.rounds[p] + 1, leg.stage)}/${leg.stage}</b></span><span>${tr('Darts')} <b>${leg.attemptDarts[p]}/9</b></span><span>${tr('Checks')} <b>${ml.checks}</b></span></div>
       ${tiebreakNote(st, p)}`,
       after: !active ? '' : over === 'under' ? underHint(leg.rem[p], out) : checkoutHint(suggestCheckout(leg.rem[p], 3 - st.turn.darts.length, out)),
     };
@@ -217,7 +219,7 @@ function boardTtt(st) {
   const g = st.cfg.grid, leg = st.leg, sym = ['✕', '◯'];
   const heads = S.game.playerIds.map((id, p) => {
     const pl = player(id), active = st.current === p && !st.finished;
-    return `<span class="c-player ${active ? 'active' : ''}" style="--pc:${pl.color}"><b>${sym[p]} ${esc(dname(pl))}</b><em>${leg.owner.filter((o) => o === p).length}</em><small>${legSetLine(st, p) || 'Felder'}</small></span>`;
+    return `<span class="c-player ${active ? 'active' : ''}" style="--pc:${pl.color}"><b>${sym[p]} ${nameHtml(pl)}</b><em>${leg.owner.filter((o) => o === p).length}</em><small>${legSetLine(st, p) || tr('Felder')}</small></span>`;
   }).join('');
   const cells = g.map((v, i) => {
     const o = leg.owner[i];
@@ -238,9 +240,9 @@ function boardHare(st) {
   return `<div class="hare"><div class="race">${race}</div>${playerGrid(st, (p) => {
     const isHare = p === leg.hare, gap = leg.pos[leg.hare] - leg.pos[p];
     return {
-      head: `<span class="role ${isHare ? 'h' : ''}">${isHare ? 'Hase' : 'Hund'}</span>`,
-      body: `<div class="p-rem"><span class="p-lbl">Ziel</span>${leg.pos[p] >= 20 ? '✓' : hareTarget(leg, p)}</div>
-      <div class="p-meta">${isHare ? `<span>Geschafft <b>${leg.pos[p]}/20</b></span>` : `<span>Abstand <b>${gap}</b></span>`}<span>Quote <b>${pct(matchLine(st, p).hitRate)}</b></span></div>`,
+      head: `<span class="role ${isHare ? 'h' : ''}">${isHare ? tr('Hase') : tr('Hund')}</span>`,
+      body: `<div class="p-rem"><span class="p-lbl">${tr('Ziel')}</span>${leg.pos[p] >= 20 ? '✓' : hareTarget(leg, p)}</div>
+      <div class="p-meta">${isHare ? `<span>${tr('Geschafft')} <b>${leg.pos[p]}/20</b></span>` : `<span>${tr('Abstand')} <b>${gap}</b></span>`}<span>${tr('Quote')} <b>${pct(matchLine(st, p).hitRate)}</b></span></div>`,
     };
   })}</div>`;
 }
@@ -250,19 +252,19 @@ const hunting = (st) => Boolean(st.turn && st.leg.target && (st.turn.darts.lengt
 function boardFollow(st) {
   const leg = st.leg;
   const t = leg.target;
-  const head = t ? `<span class="p-lbl">Ziel</span><b>${dartLabel(t)}</b><small>von ${esc(pname(leg.setter))}</small>` : '<span class="p-lbl">Ziel</span><b>?</b><small>wird festgelegt</small>';
+  const head = t ? `<span class="p-lbl">${tr('Ziel')}</span><b>${dartLabel(t)}</b><small>${tr('von {x}', { x: esc(pname(leg.setter)) })}</small>` : '<span class="p-lbl">' + tr('Ziel') + '</span><b>?</b><small>' + tr('wird festgelegt') + '</small>';
   return `<div class="follow"><div class="ftarget">${head}</div>${playerGrid(st, (p, pl, active) => {
     const out = leg.lives[p] <= 0;
-    let note = out ? 'Raus' : '';
+    let note = out ? tr('Raus') : '';
     if (active && !out) {
-      note = !hunting(st) ? (st.cfg.set === 'first' ? 'Dein nächster Treffer legt das neue Ziel fest' : 'Dein letzter Dart legt das neue Ziel fest')
-        : leg.setter === p ? (passAllowed(st.cfg) ? 'Dein Ziel kam zurück: treffen oder „Passen“' : `Dein Ziel kam zurück: Triff ${dartLabel(leg.target)}, sonst −1 Leben`)
-          : `Triff ${dartLabel(leg.target)}`;
+      note = !hunting(st) ? (st.cfg.set === 'first' ? tr('Dein nächster Treffer legt das neue Ziel fest') : tr('Dein letzter Dart legt das neue Ziel fest'))
+        : leg.setter === p ? (passAllowed(st.cfg) ? tr('Dein Ziel kam zurück: treffen oder „Passen“') : tr('Dein Ziel kam zurück: Triff {x}, sonst −1 Leben', { x: dartLabel(leg.target) }))
+          : tr('Triff {x}', { x: dartLabel(leg.target) });
     }
     return {
       cls: out ? 'out' : '',
       body: `${pips(st.cfg.lives, leg.lives[p])}<div class="p-note">${note}</div>
-      <div class="p-meta"><span>Getroffen <b>${pct(matchLine(st, p).hitRate)}</b></span><span>Darts <b>${st.legDarts[p]}</b></span></div>`,
+      <div class="p-meta"><span>${tr('Getroffen')} <b>${pct(matchLine(st, p).hitRate)}</b></span><span>${tr('Darts')} <b>${st.legDarts[p]}</b></span></div>`,
     };
   })}</div>`;
 }
@@ -278,9 +280,9 @@ function boardGolf(st) {
     const out = leg.contenders && !leg.contenders.includes(p);
     return {
       cls: out ? 'out' : '',
-      body: `<div class="p-rem">${leg.strokes[p]}<span class="p-unit">Schläge</span></div>
+      body: `<div class="p-rem">${leg.strokes[p]}<span class="p-unit">${tr('Schläge')}</span></div>
       <div class="track" style="--cnt:${cnt}">${cells}</div>
-      <div class="p-meta"><span>Loch <b>${done < leg.stage || leg.contenders ? tLabel(golfTarget(golfHole(leg, p))) : '✓'}</b></span><span>Ø/Loch <b>${num(matchLine(st, p).perHole)}</b></span><span>Hole in One <b>${matchLine(st, p).aces}</b></span></div>
+      <div class="p-meta"><span>${tr('Loch')} <b>${done < leg.stage || leg.contenders ? tLabel(golfTarget(golfHole(leg, p))) : '✓'}</b></span><span>${tr('Ø/Loch')} <b>${num(matchLine(st, p).perHole)}</b></span><span>${tr('Hole in One')} <b>${matchLine(st, p).aces}</b></span></div>
       ${tiebreakNote(st, p)}`,
     };
   });
@@ -292,10 +294,10 @@ function boardKnockout(st) {
     const out = leg.lives[p] <= 0, turns = legTurns(st, p), last = turns.at(-1);
     return {
       cls: out ? 'out' : '',
-      body: `<div class="p-rem">${last ? last.points : '–'}<span class="p-unit">zuletzt</span></div>
+      body: `<div class="p-rem">${last ? last.points : '–'}<span class="p-unit">${tr('zuletzt')}</span></div>
       ${pips(st.cfg.lives, leg.lives[p])}
-      <div class="p-meta"><span>Ø Runde <b>${num(matchLine(st, p).ppr)}</b></span><span>Striche <b>${st.cfg.lives - leg.lives[p]}</b></span></div>
-      ${out ? '<div class="p-note">Raus</div>' : ''}`,
+      <div class="p-meta"><span>${tr('Ø Runde')} <b>${num(matchLine(st, p).ppr)}</b></span><span>${tr('Striche')} <b>${st.cfg.lives - leg.lives[p]}</b></span></div>
+      ${out ? '<div class="p-note">' + tr('Raus') + '</div>' : ''}`,
     };
   });
 }
@@ -306,11 +308,11 @@ function boardNine(st) {
     const leg = st.leg, out = leg.lives[p] <= 0, ml = matchLine(st, p);
     return {
       cls: out ? 'out' : '',
-      body: `<div class="p-rem">${leg.pos[p] >= 20 ? '✓' : `<span class="p-lbl">Ziel</span>${leg.pos[p] + 1}`}</div>
+      body: `<div class="p-rem">${leg.pos[p] >= 20 ? '✓' : `<span class="p-lbl">${tr('Ziel')}</span>${leg.pos[p] + 1}`}</div>
       ${posTrack(labels, leg.pos[p])}
       ${pips(st.cfg.lives, leg.lives[p])}
-      <div class="p-meta"><span>Quote <b>${pct(ml.hitRate)}</b></span><span>Darts <b>${st.legDarts[p]}</b></span></div>
-      ${out ? '<div class="p-note">Raus</div>' : ''}`,
+      <div class="p-meta"><span>${tr('Quote')} <b>${pct(ml.hitRate)}</b></span><span>${tr('Darts')} <b>${st.legDarts[p]}</b></span></div>
+      ${out ? '<div class="p-note">' + tr('Raus') + '</div>' : ''}`,
     };
   });
 }
@@ -320,7 +322,7 @@ function boardGotcha(st) {
     const s = st.leg.score[p], ml = matchLine(st, p);
     return {
       body: `<div class="p-rem">${s}</div>
-      <div class="p-meta"><span>Noch <b>${st.cfg.goal - s}</b></span><span>Ø <b>${num(ml.avg)}</b></span><span>Gotchas <b>${ml.kills}</b></span></div>`,
+      <div class="p-meta"><span>${tr('Noch')} <b>${st.cfg.goal - s}</b></span><span>Ø <b>${num(ml.avg)}</b></span><span>${tr('Gotchas')} <b>${ml.kills}</b></span></div>`,
     };
   });
 }
@@ -333,8 +335,8 @@ function boardJdc(st) {
     return {
       cls: leg.contenders && !leg.contenders.includes(p) ? 'out' : '',
       body: `<div class="p-rem">${leg.score[p]}</div>
-      <div class="p-meta"><span>Teil <b>${done ? '✓' : v.part || 'Stechen'}</b></span><span>Ziel <b>${done ? '–' : jdcVisitLabel(v)}</b></span><span>Runde <b>${Math.min(leg.rounds[p] + 1, leg.stage)}/${leg.stage}</b></span></div>
-      <div class="p-meta"><span>Teil 1 <b>${leg.parts[p][1]}</b></span><span>Teil 2 <b>${leg.parts[p][2]}</b></span><span>Teil 3 <b>${leg.parts[p][3]}</b></span>${st.cfg.reps === 1 ? `<span>Stufe <b>${jdcGrade(leg.score[p])}</b></span>` : ''}</div>
+      <div class="p-meta"><span>${tr('Teil')} <b>${done ? '✓' : v.part || tr('Stechen')}</b></span><span>${tr('Ziel')} <b>${done ? '–' : jdcVisitLabel(v)}</b></span><span>${tr('Runde')} <b>${Math.min(leg.rounds[p] + 1, leg.stage)}/${leg.stage}</b></span></div>
+      <div class="p-meta"><span>${tr('Teil 1')} <b>${leg.parts[p][1]}</b></span><span>${tr('Teil 2')} <b>${leg.parts[p][2]}</b></span><span>${tr('Teil 3')} <b>${leg.parts[p][3]}</b></span>${st.cfg.reps === 1 ? `<span>${tr('Stufe')} <b>${jdcGrade(leg.score[p])}</b></span>` : ''}</div>
       ${tiebreakNote(st, p)}`,
     };
   });
@@ -349,9 +351,9 @@ function boardBaseball(st) {
     const next = leg.rounds[p] < leg.stage ? tLabel(baseballTarget(leg.rounds[p] + 1, st.cfg)) : '✓';
     return {
       cls: out ? 'out' : '',
-      body: `<div class="p-rem">${leg.score[p]}<span class="p-unit">Runs</span></div>
+      body: `<div class="p-rem">${leg.score[p]}<span class="p-unit">${tr('Runs')}</span></div>
       ${roundTrack(st, p, labels)}
-      <div class="p-meta"><span>Ziel <b>${next}</b></span><span>Ø/Inning <b>${num(ml.ppi)}</b></span><span>Quote <b>${pct(ml.hitRate)}</b></span></div>
+      <div class="p-meta"><span>${tr('Ziel')} <b>${next}</b></span><span>${tr('Ø/Inning')} <b>${num(ml.ppi)}</b></span><span>${tr('Quote')} <b>${pct(ml.hitRate)}</b></span></div>
       ${tiebreakNote(st, p)}`,
     };
   });
@@ -359,7 +361,7 @@ function boardBaseball(st) {
 const baseballBar = (st) => {
   if (!st.turn) return '';
   const i = st.leg.rounds[st.current] + 1;
-  return `${st.leg.contenders ? 'Extra-Inning' : `Inning ${i}<small>von ${INNINGS}</small>`} · Ziel <b>${tLabel(baseballTarget(i, st.cfg))}</b>`;
+  return `${st.leg.contenders ? tr('Extra-Inning') : `${tr('Inning')} ${i}<small>${tr('von {x}', { x: INNINGS })}</small>`} · ${tr('Ziel')} <b>${tLabel(baseballTarget(i, st.cfg))}</b>`;
 };
 
 // Fives: Stand, Rest bis zum Ziel und die laufende Summe mit Abstand zur nächsten Fünf
@@ -370,12 +372,12 @@ function boardFives(st) {
     let note = '';
     if (active && st.turn.darts.length) {
       const sum = fivesSum(st.turn);
-      note = st.turn.darts.some((d) => d.s === 0) ? 'Dart daneben: Diese Runde zählt nicht'
-        : sum % 5 ? `Summe ${sum} · ${5 - (sum % 5)} bis zur nächsten Fünf` : `Summe ${sum} · ${sum / 5} Punkte`;
+      note = st.turn.darts.some((d) => d.s === 0) ? tr('Dart daneben: Diese Runde zählt nicht')
+        : sum % 5 ? tr('Summe {s} · {n} bis zur nächsten Fünf', { s: sum, n: 5 - (sum % 5) }) : `${tr('Summe {s}', { s: sum })} · ${trn(sum / 5, '1 Punkt', '{n} Punkte')}`;
     }
     return {
       body: `<div class="p-rem">${leg.score[p]}</div>
-      <div class="p-meta"><span>Noch <b>${Math.max(0, st.cfg.goal - leg.score[p])}</b></span><span>Ø/Runde <b>${num(ml.ppr)}</b></span><span>Teilbar <b>${pct(ml.fiveRate)}</b></span></div>`,
+      <div class="p-meta"><span>${tr('Noch')} <b>${Math.max(0, st.cfg.goal - leg.score[p])}</b></span><span>${tr('Ø/Runde')} <b>${num(ml.ppr)}</b></span><span>${tr('Teilbar')} <b>${pct(ml.fiveRate)}</b></span></div>`,
       after: note ? `<div class="p-note">${note}</div>` : '',
     };
   });
@@ -386,15 +388,15 @@ const steepleLabels = STEEPLE.map((t) => (t === 25 ? 'B' : t));
 function boardSteeples(st) {
   return playerGrid(st, (p, pl, active) => {
     const leg = st.leg, pos = leg.pos[p], ml = matchLine(st, p);
-    const back = st.cfg.back === 'start' ? `zurück auf ${tLabel(STEEPLE[leg.from[p]])}` : 'ein Feld zurück';
+    const back = st.cfg.back === 'start' ? tr('zurück auf {x}', { x: tLabel(STEEPLE[leg.from[p]]) }) : tr('ein Feld zurück');
     // 'miss': Hinweis, solange in der laufenden Runde noch kein Treffer steht und es ein Feld zu verlieren gibt
     const open = active && st.cfg.back === 'miss' && st.turn.darts.length > 0 && !leg.hit[p] && pos > 0;
     return {
-      body: `<div class="p-rem">${pos < STEEPLE.length ? `<span class="p-lbl">Ziel</span>${tLabel(STEEPLE[pos])}` : '✓'}</div>
+      body: `<div class="p-rem">${pos < STEEPLE.length ? `<span class="p-lbl">${tr('Ziel')}</span>${tLabel(STEEPLE[pos])}` : '✓'}</div>
       ${posTrack(steepleLabels, pos)}
-      <div class="p-meta"><span>Quote <b>${pct(ml.hitRate)}</b></span><span>Geschafft <b>${pos}/${STEEPLE.length}</b></span><span>Zurück <b>${ml.backs}</b></span></div>`,
-      after: active && leg.slip[p] ? `<div class="p-note">Außer der Reihe getroffen: nach dieser Runde ${back}</div>`
-        : open ? '<div class="p-note">Noch kein Treffer: ohne Treffer geht es ein Feld zurück</div>' : '',
+      <div class="p-meta"><span>${tr('Quote')} <b>${pct(ml.hitRate)}</b></span><span>${tr('Geschafft')} <b>${pos}/${STEEPLE.length}</b></span><span>${tr('Zurück')} <b>${ml.backs}</b></span></div>`,
+      after: active && leg.slip[p] ? `<div class="p-note">${tr('Außer der Reihe getroffen: nach dieser Runde {x}', { x: back })}</div>`
+        : open ? '<div class="p-note">' + tr('Noch kein Treffer: ohne Treffer geht es ein Feld zurück') + '</div>' : '',
     };
   });
 }
@@ -412,16 +414,16 @@ function boardWar(st) {
   if (warRounds(cfg)) return boardWarRounds(st, fields);
   const heads = S.game.playerIds.map((id, p) => {
     const pl = player(id), active = st.current === p && !st.finished;
-    return `<span class="c-player ${active ? 'active' : ''}" style="--pc:${pl.color}"><b>${esc(dname(pl))}</b><em>${warScore(leg, p)}</em><small>${legSetLine(st, p) || (leg.pts ? 'Punkte' : 'Felder')}</small></span>`;
+    return `<span class="c-player ${active ? 'active' : ''}" style="--pc:${pl.color}"><b>${nameHtml(pl)}</b><em>${warScore(leg, p)}</em><small>${legSetLine(st, p) || (leg.pts ? tr('Punkte') : tr('Felder'))}</small></span>`;
   }).join('');
   const cells = fields.map((f) => {
     const o = leg.owner[f];
     const prog = o < 0 ? S.game.playerIds.map((_, q) => (leg.prog[q][f] ? `<i style="--pc:${pcolor(q)}">${leg.prog[q][f]}/${cfg.need}</i>` : '')).join('') : '';
-    const state = o < 0 ? '' : leg.locked[f] ? '<em>gesichert</em>' : `<em>Stärke ${leg.strength[f]}</em>`;
+    const state = o < 0 ? '' : leg.locked[f] ? '<em>' + tr('gesichert') + '</em>' : `<em>${tr('Stärke')} ${leg.strength[f]}</em>`;
     const open = st.turn && !leg.tb && warOpen(leg, f, st.current);
     return `<div class="w-cell ${o >= 0 ? 'own' : ''} ${leg.locked[f] ? 'locked' : ''} ${open ? 'open' : ''}" ${o >= 0 ? `style="--pc:${pcolor(o)}"` : ''}><b>${f === 25 ? 'Bull' : f}</b>${state}${prog ? `<small>${prog}</small>` : ''}</div>`;
   }).join('');
-  return `<div class="war">${leg.tb ? '<div class="sc-head">Stechen auf Bull: 25 = 1 Mark, Bull = 2</div>' : ''}<div class="tt-heads" style="--n:${st.n}">${heads}</div>
+  return `<div class="war">${leg.tb ? '<div class="sc-head">' + tr('Stechen auf Bull: 25 = 1 Mark, Bull = 2') + '</div>' : ''}<div class="tt-heads" style="--n:${st.n}">${heads}</div>
     <div class="w-grid" style="--cols:${fields.length > 7 ? 7 : 4}">${cells}</div>
     ${st.turn ? `<div class="c-turn" style="--pc:${pcolor(st.current)}"><span>${esc(pname(st.current))}</span>${turnSlots(st)}</div>` : ''}</div>`;
 }
@@ -430,7 +432,7 @@ function boardWarRounds(st, fields) {
   const leg = st.leg;
   const heads = S.game.playerIds.map((id, p) => {
     const pl = player(id), active = st.current === p && !st.finished, out = leg.contenders && !leg.contenders.includes(p);
-    return `<span class="c-player ${active ? 'active' : ''} ${out ? 'out' : ''}" style="--pc:${pl.color}"><b>${esc(dname(pl))}</b><em>${warScore(leg, p)}</em><small>${legSetLine(st, p) || `Runde ${Math.min(leg.rounds[p] + 1, leg.stage)}/${leg.stage}`}</small></span>`;
+    return `<span class="c-player ${active ? 'active' : ''} ${out ? 'out' : ''}" style="--pc:${pl.color}"><b>${nameHtml(pl)}</b><em>${warScore(leg, p)}</em><small>${legSetLine(st, p) || `${tr('Runde')} ${Math.min(leg.rounds[p] + 1, leg.stage)}/${leg.stage}`}</small></span>`;
   }).join('');
   return `<div class="war"><div class="tt-heads" style="--n:${st.n}">${heads}</div>
     <div class="w-grid" style="--cols:${fields.length > 7 ? 7 : 4}">${fields.map((f) => warRoundsCell(st, f)).join('')}</div>
@@ -441,13 +443,13 @@ function boardWarRounds(st, fields) {
 function boardScram(st) {
   const leg = st.leg, nums = scramNums(st.cfg);
   const open = nums.filter((x) => !leg.closed[x]).length;
-  const head = leg.tb ? 'Stechen: je ein Dart aufs Bull' : `Hälfte ${leg.half} von 2 · ${open} ${open === 1 ? 'Zahl' : 'Zahlen'} offen`;
+  const head = leg.tb ? tr('Stechen: je ein Dart aufs Bull') : `${tr('Hälfte {n} von 2', { n: leg.half })} · ${trn(open, '1 Zahl offen', '{n} Zahlen offen')}`;
   return `<div class="scram"><div class="sc-head">${head}</div>
     <div class="sc-nums">${nums.map((x) => `<i class="${leg.closed[x] ? 'closed' : ''}">${x === 25 ? 'B' : x}</i>`).join('')}</div>
     ${playerGrid(st, (p) => ({
       head: leg.tb ? '' : `<span class="role ${p === leg.stopper ? 'h' : ''}">${p === leg.stopper ? 'Stopper' : 'Scorer'}</span>`,
-      body: `<div class="p-rem">${leg.score[p]}<span class="p-unit">Punkte</span></div>
-      <div class="p-meta"><span>Stopper-Darts <b>${matchLine(st, p).stopDarts}</b></span></div>`,
+      body: `<div class="p-rem">${leg.score[p]}<span class="p-unit">${tr('Punkte')}</span></div>
+      <div class="p-meta"><span>${tr('Stopper-Darts')} <b>${matchLine(st, p).stopDarts}</b></span></div>`,
     }))}</div>`;
 }
 
@@ -460,7 +462,7 @@ function boardCountup(st) {
       cls: leg.contenders && !leg.contenders.includes(p) ? 'out' : '',
       body: `<div class="p-rem">${leg.score[p]}</div>
       ${roundTrack(st, p, labels, (t) => t && t.points > 0)}
-      <div class="p-meta"><span>Ø/Runde <b>${num(ml.ppr)}</b></span><span>Darts <b>${st.legDarts[p]}</b></span></div>
+      <div class="p-meta"><span>${tr('Ø/Runde')} <b>${num(ml.ppr)}</b></span><span>${tr('Darts')} <b>${st.legDarts[p]}</b></span></div>
       ${tiebreakNote(st, p)}`,
     };
   });
@@ -473,21 +475,21 @@ function boardHighlow(st) {
     const out = leg.lives[p] <= 0, last = legTurns(st, p).at(-1);
     return {
       cls: out ? 'out' : '',
-      body: `<div class="p-rem">${last ? last.points : '–'}<span class="p-unit">zuletzt</span></div>
+      body: `<div class="p-rem">${last ? last.points : '–'}<span class="p-unit">${tr('zuletzt')}</span></div>
       ${pips(st.cfg.lives, leg.lives[p])}
-      <div class="p-meta"><span>Geschafft <b>${pct(matchLine(st, p).rate)}</b></span><span>Darts <b>${st.legDarts[p]}</b></span></div>
-      ${out ? '<div class="p-note">Raus</div>' : ''}`,
+      <div class="p-meta"><span>${tr('Geschafft')} <b>${pct(matchLine(st, p).rate)}</b></span><span>${tr('Darts')} <b>${st.legDarts[p]}</b></span></div>
+      ${out ? '<div class="p-note">' + tr('Raus') + '</div>' : ''}`,
     };
   });
 }
 const highlowBar = (st) => {
   if (!st.turn) return '';
-  if (st.leg.bar === null) return 'Vorlage <b>2 Darts</b>';
-  return `${st.cfg.dir === 'low' ? 'Unterbieten' : 'Übertreffen'} <b>${st.leg.bar}</b>`;
+  if (st.leg.bar === null) return `${tr('Vorlage')} <b>${tr('2 Darts')}</b>`;
+  return `${st.cfg.dir === 'low' ? tr('Unterbieten') : tr('Übertreffen')} <b>${st.leg.bar}</b>`;
 };
 
 // Snooker: Tisch (Rote, Farben), was dran ist, Ansage, Spielerkarten mit Punkten und Break
-const snLabel = (cfg, s) => (s === 'red' ? 'Rot' : s === 'colour' ? 'Farbe' : `${snColourName(cfg, s)} (${s === 25 ? 'Bull' : s})`);
+const snLabel = (cfg, s) => (s === 'red' ? tr('Rot') : s === 'colour' ? tr('Farbe') : `${snColourName(cfg, s)} (${s === 25 ? 'Bull' : s})`);
 function boardSnooker(st) {
   const leg = st.leg, cfg = st.cfg, t = snTable(cfg), tm = cfg.variant === 'tm';
   const on = snOn(leg);
@@ -497,9 +499,9 @@ function boardSnooker(st) {
     return `<i class="col c${i} ${gone ? 'closed' : ''} ${on === c ? 'on' : ''}" title="${snColourName(cfg, c)}">${c === 25 ? 'B' : c}<small>${t.values[c]}</small></i>`;
   }).join('');
   const call = st.turn && snNeedsCall(leg, cfg)
-    ? `<div class="sn-call"><span>Ansage</span>${t.order.map((c, i) => `<button class="col c${i} ${S.call === c ? 'on' : ''}" data-a="snCall" data-v="${c}">${snColourName(cfg, c)}</button>`).join('')}</div>` : '';
-  const head = leg.phase === 'respot' ? 'Gleichstand: Schwarz wieder aufgesetzt, Bull trifft und gewinnt'
-    : `Dran: <b>${snLabel(cfg, on)}</b>${!tm && leg.brk ? ` · Break ${leg.brk}` : ''}`;
+    ? `<div class="sn-call"><span>${tr('Ansage')}</span>${t.order.map((c, i) => `<button class="col c${i} ${S.call === c ? 'on' : ''}" data-a="snCall" data-v="${c}">${snColourName(cfg, c)}</button>`).join('')}</div>` : '';
+  const head = leg.phase === 'respot' ? tr('Gleichstand: Schwarz wieder aufgesetzt, Bull trifft und gewinnt')
+    : `${tr('Dran:')} <b>${snLabel(cfg, on)}</b>${!tm && leg.brk ? ` · Break ${leg.brk}` : ''}`;
   return `<div class="snooker"><div class="sn-table"><div class="sn-reds">${reds}</div><div class="sn-cols">${cols}</div></div>
     <div class="sc-head">${head}</div>${call}
     ${playerGrid(st, (p) => {
@@ -507,8 +509,8 @@ function boardSnooker(st) {
       const out = (leg.contenders && !leg.contenders.includes(p)) || (leg.phase === 'respot' && !leg.pool.includes(p));
       return {
         cls: out ? 'out' : '',
-        body: `<div class="p-rem">${leg.score[p]}<span class="p-unit">Punkte</span></div>
-        <div class="p-meta"><span>Höchstes Break <b>${leg.best[p]}</b></span>${tm ? `<span>Runde <b>${Math.min(leg.rounds[p] + 1, leg.stage)}/${leg.stage}</b></span>` : `<span>Fouls <b>${ml.fouls}</b></span>`}</div>
+        body: `<div class="p-rem">${leg.score[p]}<span class="p-unit">${tr('Punkte')}</span></div>
+        <div class="p-meta"><span>${tr('Höchstes Break')} <b>${leg.best[p]}</b></span>${tm ? `<span>${tr('Runde')} <b>${Math.min(leg.rounds[p] + 1, leg.stage)}/${leg.stage}</b></span>` : `<span>${tr('Fouls')} <b>${ml.fouls}</b></span>`}</div>
         ${tm ? tiebreakNote(st, p) : ''}`,
       };
     })}</div>`;
@@ -527,35 +529,35 @@ export const gaList = (s) => (Array.isArray(s.gaTargets) ? s.gaTargets : [])
   .filter((v) => Number.isInteger(v) && v >= TARGETS_MIN && v <= TARGETS_MAX).slice(0, TARGETS_COUNT);
 function galleryPad(s) {
   const tl = gaList(s);
-  const list = tl.map((v, i) => `<button class="chip tgt-chip" data-a="gaRemove" data-v="${i}" aria-label="${v} entfernen"><em>${i + 1}</em>${v} ✕</button>`).join('');
+  const list = tl.map((v, i) => `<button class="chip tgt-chip" data-a="gaRemove" data-v="${i}" aria-label="${tr('{x} entfernen', { x: v })}"><em>${i + 1}</em>${v} ✕</button>`).join('');
   const keys = ['1', '2', '3', '4', '5', '6', '7', '8', '9', 'del', '0', 'add'];
   const label = { del: '⌫', add: '+' };
   const full = tl.length >= TARGETS_COUNT;
-  return `<label>Eigene Ziele <small>${tl.length} von höchstens ${TARGETS_COUNT}, je ${TARGETS_MIN} bis ${TARGETS_MAX}. Antippen entfernt.</small></label>
-    <div class="chips tgt-list">${list || '<span class="muted">Noch keine Ziele</span>'}</div>
-    <div class="ga-pad"><div class="ga-show">${S.gaInput || '<span class="muted">Zahl</span>'}</div>
+  return `<label>${tr('Eigene Ziele')} <small>${tr('{n} von höchstens {max}, je {a} bis {b}. Antippen entfernt.', { n: tl.length, max: TARGETS_COUNT, a: TARGETS_MIN, b: TARGETS_MAX })}</small></label>
+    <div class="chips tgt-list">${list || '<span class="muted">' + tr('Noch keine Ziele') + '</span>'}</div>
+    <div class="ga-pad"><div class="ga-show">${S.gaInput || '<span class="muted">' + tr('Zahl') + '</span>'}</div>
       <div class="ga-keys">${keys.map((k) => `<button class="key ${k === 'add' ? 'ga-add' : ''}" data-a="gaKey" data-v="${k}" ${full && k !== 'del' ? 'disabled' : ''}>${label[k] || k}</button>`).join('')}</div></div>`;
 }
 
 // ---------- Leisten über dem Brett ----------
-const roundBar = (st, r, of, target) => `${st.leg.contenders ? 'Stechen' : `Runde ${r}<small>von ${of}</small>`} · Ziel <b>${target}</b>`;
+const roundBar = (st, r, of, target) => `${st.leg.contenders ? tr('Stechen') : `${tr('Runde')} ${r}<small>${tr('von {x}', { x: of })}</small>`} · ${tr('Ziel')} <b>${target}</b>`;
 const one = (st, n) => (st.turn ? [[n, pcolor(st.current)]] : []);
 const ATC_PRE = { double: 2, triple: 3 }; // Around the Clock „Nur Doppel“ / „Nur Triple“
 
 // ---------- Statistik-Abschnitte ----------
 const endsStats = (title, label) => (e, h) => `<div class="stats">
-    ${h.tile('Ø Endstand', num(e.avgScore, 0), `${e.finishedLegs} Legs`)}
-    ${h.tile('Bester Endstand', e.bestScore ?? '–')}
-    ${h.tile('Trefferquote', pct(e.hitRate), `${e.hits} von ${e.darts} Darts aufs Ziel`)}
-    ${'halved' in e ? h.tile('Halbiert', e.halved, `in ${e.turns} Runden`) : ''}
+    ${h.tile(tr('Ø Endstand'), num(e.avgScore, 0), trn(e.finishedLegs, '1 Leg', '{n} Legs'))}
+    ${h.tile(tr('Bester Endstand'), e.bestScore ?? '–')}
+    ${h.tile(tr('Trefferquote'), pct(e.hitRate), tr('{a} von {b} Darts aufs Ziel', { a: e.hits, b: e.darts }))}
+    ${'halved' in e ? h.tile(tr('Halbiert'), e.halved, tr('in {a} Runden', { a: e.turns })) : ''}
     ${h.matchTiles(e)}
   </div>${h.trend(e.legHistory, label, 0)}${h.recent(e.history, title, label, 0)}`;
 const hitStats = (title, extra = () => '') => (a, h) => `<div class="stats">
-    ${h.tile('Trefferquote', pct(a.hitRate), `${a.hits} von ${a.darts} Darts aufs Ziel`)}
-    ${'bestLeg' in a ? h.tile('Bestes Leg', a.bestLeg ? a.bestLeg + ' Darts' : '–') : ''}
+    ${h.tile(tr('Trefferquote'), pct(a.hitRate), tr('{a} von {b} Darts aufs Ziel', { a: a.hits, b: a.darts }))}
+    ${'bestLeg' in a ? h.tile(tr('Bestes Leg'), a.bestLeg ? a.bestLeg + tr(' Darts') : '–') : ''}
     ${extra(a, h)}${h.matchTiles(a)}
-  </div>${h.trend(a.legHistory, 'Trefferquote in %', 1)}${h.recent(a.history, title, 'Trefferquote', 1, ' %')}`;
-const mprStats = (title) => (c, h) => `<div class="stats">${h.tile('MPR', num(c.mpr, 2), `${c.darts} Darts`)}${h.matchTiles(c)}</div>
+  </div>${h.trend(a.legHistory, tr('Trefferquote in %'), 1)}${h.recent(a.history, title, tr('Trefferquote'), 1, PCT)}`;
+const mprStats = (title) => (c, h) => `<div class="stats">${h.tile('MPR', num(c.mpr, 2), trn(c.darts, '1 Dart', '{n} Darts'))}${h.matchTiles(c)}</div>
   ${h.trend(c.legHistory, 'MPR', 2)}${h.recent(c.history, title, 'MPR', 2)}`;
 
 // ---------- Modi ----------
@@ -567,48 +569,52 @@ Object.assign(MODES, {
   x01: {
     label: 'X01', group: 'classic',
     opts: [
-      ['start', 'Startpunkte', [[301, '301'], [501, '501'], [701, '701'], [1001, '1001']], 501],
-      ['in', 'Einstieg', [['single', 'Single In'], ['double', 'Double In'], ['master', 'Master In']]],
+      ['start', tr('Startpunkte'), [[301, '301'], [501, '501'], [701, '701'], [1001, '1001']], 501],
+      ['in', tr('Einstieg'), [['single', 'Single In'], ['double', 'Double In'], ['master', 'Master In']]],
       ['out', 'Finish', [['single', 'Single Out'], ['double', 'Double Out'], ['master', 'Master Out']], 'double'],
+      ['teams', tr('Spielweise'), [[0, tr('Einzeln')], [1, tr('Zweierteams')]]],
     ],
+    teams: true, // Zweierteams möglich (ab 0.12.0), config.team setzt app.js beim Start
     config: (s) => ({ start: s.start, in: s.in, out: s.out }),
     board: boardX01,
     turnSum: ptsSum,
     homeScore: (st, p) => st.leg.rem[p],
     col: ['Ø', (ml) => num(ml.avg)],
-    overlaySub: (st, ev) => `<p class="ov-sub">Checkout ${ev.turn.before} mit ${ev.turn.darts.map(dartLabel).join(' ')}</p>`,
+    overlaySub: (st, ev) => `<p class="ov-sub">${tr('Checkout {n} mit {x}', { n: ev.turn.before, x: ev.turn.darts.map(dartLabel).join(' ') })}</p>`,
     stats: (x, h) => {
       const doubles = Object.entries(x.doubles).sort((u, v) => v[1].tries - u[1].tries).slice(0, 12);
       // Mehrere Startwerte: „Bestes Leg“ nur je Startwert in der Tabelle, gemischt wäre es nicht vergleichbar
       const starts = Object.entries(x.byStart).sort((u, v) => u[0] - v[0]);
       const mixed = starts.length > 1;
       return `<div class="stats">
-      ${h.tile('3-Dart-Ø', num(x.avg, 2), `${x.darts} Darts`)}
+      ${h.tile(tr('3-Dart-Ø'), num(x.avg, 2), trn(x.darts, '1 Dart', '{n} Darts'))}
       ${h.tile('First 9 Ø', num(x.f9, 2))}
-      ${h.tile('Checkout-Quote', pct(x.coRate), `${x.checkouts} von ${x.atDouble} Darts`)}
-      ${h.tile('Höchstes Finish', x.highOut || '–')}
-      ${mixed ? '' : h.tile('Bestes Leg', x.bestLeg ? x.bestLeg + ' Darts' : '–')}
+      ${h.tile(tr('Checkout-Quote'), pct(x.coRate), tr('{a} von {b} Darts', { a: x.checkouts, b: x.atDouble }))}
+      ${h.tile(tr('Höchstes Finish'), x.highOut || '–')}
+      ${mixed ? '' : h.tile(tr('Bestes Leg'), x.bestLeg ? x.bestLeg + tr(' Darts') : '–')}
       ${h.matchTiles(x)}
-      ${h.tile('Höchste Runde', x.high || '–')}
+      ${h.tile(tr('Höchste Runde'), x.high || '–')}
       ${h.tile('180 · 140+ · 100+', `${x.t180} · ${x.t140} · ${x.t100}`)}
     </div>
-    ${mixed ? `<h3 class="sec">Je Startwert</h3><div class="card table-card"><table class="stable">
-      <tr><th>Start</th><th>Matches</th><th>3-Dart-Ø</th><th>First 9 Ø</th><th>Bestes Leg</th><th>Checkout</th><th>Höchstes Finish</th></tr>
-      ${starts.map(([k, v]) => `<tr><td>${k}</td><td>${v.matches ? `${v.won} / ${v.matches}` : v.solo ? `${v.solo} solo` : '–'}</td><td>${num(v.avg, 2)}</td><td>${num(v.f9, 2)}</td>
-        <td>${v.bestLeg ? v.bestLeg + ' Darts' : '–'}</td><td>${pct(v.coRate)}</td><td>${v.highOut || '–'}</td></tr>`).join('')}
+    ${mixed ? `<h3 class="sec">${tr('Je Startwert')}</h3><div class="card table-card"><table class="stable">
+      <tr><th>${tr('Start')}</th><th>${tr('Matches')}</th><th>${tr('3-Dart-Ø')}</th><th>${tr('First 9 Ø')}</th><th>${tr('Bestes Leg')}</th><th>${tr('Checkout')}</th><th>${tr('Höchstes Finish')}</th></tr>
+      ${starts.map(([k, v]) => `<tr><td>${k}</td><td>${v.matches ? `${v.won} / ${v.matches}` : v.solo ? `${v.solo} ${tr('solo')}` : '–'}</td><td>${num(v.avg, 2)}</td><td>${num(v.f9, 2)}</td>
+        <td>${v.bestLeg ? v.bestLeg + tr(' Darts') : '–'}</td><td>${pct(v.coRate)}</td><td>${v.highOut || '–'}</td></tr>`).join('')}
     </table></div>` : ''}
-    ${h.trend(x.legHistory, '3-Dart-Ø', 1)}
-    ${doubles.length ? `<h3 class="sec">Doppelquote <small>Darts mit Ein-Dart-Finish (Double Out)</small></h3>
+    ${h.trend(x.legHistory, tr('3-Dart-Ø'), 1)}
+    ${doubles.length ? `<h3 class="sec">${tr('Doppelquote')} <small>${tr('Darts mit Ein-Dart-Finish (Double Out)')}</small></h3>
       <div class="doubles">${doubles.map(([key, v]) => `<div class="dbl"><b>${key}</b><span class="bar"><i style="width:${Math.round((v.hits / v.tries) * 100)}%"></i></span><small>${v.hits}/${v.tries} · ${pct(v.hits / v.tries)}</small></div>`).join('')}</div>` : ''}
-    ${h.recent(x.history, 'X01', '3-Dart-Ø', 2)}`;
+    ${h.recent(x.history, 'X01', tr('3-Dart-Ø'), 2)}`;
     },
   },
   cricket: {
     label: 'Cricket', group: 'classic',
     opts: [
-      ['variant', 'Variante', [['standard', 'Standard'], ['cutthroat', 'Cut-Throat']]],
-      ['crNums', 'Zahlen', [['std', '15–20 + Bull'], ['random', 'Zufall: 6 + Bull']]],
+      ['variant', tr('Variante'), [['standard', 'Standard'], ['cutthroat', 'Cut-Throat']]],
+      ['crNums', tr('Zahlen'), [['std', '15–20 + Bull'], ['random', tr('Zufall: 6 + Bull')]]],
+      ['teams', tr('Spielweise'), [[0, tr('Einzeln')], [1, tr('Zweierteams')]]],
     ],
+    teams: true,
     config: (s) => ({ variant: s.variant, random: s.crNums === 'random' }),
     // Revanche übernimmt die alte config. Ohne Zufall darf keine alte Zahlenliste mitreisen.
     prepare: (cfg) => { const { numbers, ...rest } = cfg; return rest; },
@@ -624,9 +630,9 @@ Object.assign(MODES, {
   killer: {
     label: 'Killer', group: 'party',
     opts: [
-      ['kLives', 'Leben', [[1, '1'], [3, '3'], [5, '5']], 3],
-      ['kZone', 'Treffer', [['double', 'Nur Doppel'], ['segment', 'Ganzes Feld']]],
-      ['kSelf', 'Eigene Zahl als Killer', [[1, 'Kostet Leben'], [0, 'Zählt nicht']]],
+      ['kLives', tr('Leben'), [[1, '1'], [3, '3'], [5, '5']], 3],
+      ['kZone', tr('Treffer'), [['double', tr('Nur Doppel')], ['segment', tr('Ganzes Feld')]]],
+      ['kSelf', tr('Eigene Zahl als Killer'), [[1, tr('Kostet Leben')], [0, tr('Zählt nicht')]]],
     ],
     config: (s) => ({ lives: s.kLives, zone: s.kZone, selfHit: Boolean(s.kSelf) }),
     board: boardKiller,
@@ -640,18 +646,18 @@ Object.assign(MODES, {
     pre: (st) => (st.cfg.zone === 'double' ? 2 : 0),
     turnSum: (t) => { const k = sumBy(t, 'taken'); return k ? '−' + k : '0'; },
     homeScore: (st, p) => (st.leg.lives[p] > 0 ? st.leg.lives[p] + ' ♥' : 'raus'),
-    col: ['−Leben', (ml) => ml.taken],
+    col: [tr('−Leben'), (ml) => ml.taken],
     stats: (k, h) => `<div class="stats">
-      ${h.tile('Ø Darts bis Killer', num(k.avgToKiller, 1), `${k.killerLegs} Legs`)}
-      ${h.tile('Leben genommen', k.taken, `${num(k.takenPerLeg, 1)} je Leg`)}
+      ${h.tile(tr('Ø Darts bis Killer'), num(k.avgToKiller, 1), trn(k.killerLegs, '1 Leg', '{n} Legs'))}
+      ${h.tile(tr('Leben genommen'), k.taken, tr('{a} je Leg', { a: num(k.takenPerLeg, 1) }))}
       ${h.matchTiles(k)}
-    </div>${h.trend(k.legHistory, 'Darts bis Killer', 1)}${h.recent(k.history, 'Killer', 'Darts bis Killer', 1)}`,
+    </div>${h.trend(k.legHistory, tr('Darts bis Killer'), 1)}${h.recent(k.history, 'Killer', tr('Darts bis Killer'), 1)}`,
   },
   blindkiller: {
     label: 'Blind Killer', group: 'party',
     opts: [
-      ['bkLives', 'Leben', [[3, '3'], [5, '5']]],
-      ['bkTriple', 'Triple', [[0, 'Zählt nicht'], [1, 'Kostet 2 Leben']]],
+      ['bkLives', tr('Leben'), [[3, '3'], [5, '5']]],
+      ['bkTriple', 'Triple', [[0, tr('Zählt nicht')], [1, tr('Kostet 2 Leben')]]],
     ],
     config: (s) => ({ lives: s.bkLives, triple: Boolean(s.bkTriple) }),
     board: boardBlind,
@@ -659,91 +665,91 @@ Object.assign(MODES, {
     mult: (st) => (st.turn ? 2 : 0),
     pre: () => 2,
     turnSum: (t) => { const k = sumBy(t, 'taken') + sumBy(t, 'lost'); return k ? '−' + k : '0'; },
-    homeScore: (st, p) => (st.leg.lives[p] > 0 ? 'im Spiel' : 'raus'),
-    col: ['−Leben', (ml) => ml.taken],
+    homeScore: (st, p) => (st.leg.lives[p] > 0 ? tr('im Spiel') : 'raus'),
+    col: [tr('−Leben'), (ml) => ml.taken],
     // Am Leg-Ende ist st.cfg schon das nächste Leg. Die aufgedeckten Zahlen stehen beim beendeten Leg.
-    overlaySub: (st) => `<p class="ov-sub">Zahlen: ${S.game.playerIds.map((_, q) => `${esc(pname(q))} ${st.legResults.at(-1).cfg.numbers[q]}`).join(' · ')}</p>`,
+    overlaySub: (st) => `<p class="ov-sub">${tr('Zahlen:')} ${S.game.playerIds.map((_, q) => `${esc(pname(q))} ${st.legResults.at(-1).cfg.numbers[q]}`).join(' · ')}</p>`,
     stats: (b, h) => `<div class="stats">
-      ${h.tile('Doppeltreffer', pct(b.hitRate), `${b.hits} von ${b.darts} Darts auf Zahlen im Spiel`)}
-      ${h.tile('Leben genommen', b.taken, `${num(b.takenPerLeg, 1)} je Leg`)}
-      ${h.tile('Eigentreffer', b.lost)}
+      ${h.tile(tr('Doppeltreffer'), pct(b.hitRate), tr('{a} von {b} Darts auf Zahlen im Spiel', { a: b.hits, b: b.darts }))}
+      ${h.tile(tr('Leben genommen'), b.taken, tr('{a} je Leg', { a: num(b.takenPerLeg, 1) }))}
+      ${h.tile(tr('Eigentreffer'), b.lost)}
       ${h.matchTiles(b)}
-    </div>${h.trend(b.legHistory, 'Leben genommen je Leg', 1)}${h.recent(b.history, 'Blind-Killer', 'Leben genommen je Leg', 1)}`,
+    </div>${h.trend(b.legHistory, tr('Leben genommen je Leg'), 1)}${h.recent(b.history, tr('Blind-Killer'), tr('Leben genommen je Leg'), 1)}`,
   },
   ttt: {
     label: 'Tic-Tac-Toe', group: 'party',
-    opts: [['tNeed', 'Feld nehmen mit', [[1, '1 Treffer'], [4, '4 Marks']]]],
+    opts: [['tNeed', tr('Feld nehmen mit'), [[1, tr('1 Treffer')], [4, tr('4 Marks')]]]],
     config: (s) => ({ need: s.tNeed }),
     board: boardTtt,
     nums: (st) => st.cfg.grid.filter((v) => v !== 25).sort((a, b) => a - b),
     targets: (st) => (st.turn ? st.cfg.grid.filter((v, i) => st.leg.owner[i] < 0 && v !== 25).map((v) => [v, pcolor(st.current)]) : []),
     turnSum: (t) => '+' + t.infos.filter((x) => x.claim !== undefined).length,
-    homeScore: (st, p) => st.leg.owner.filter((o) => o === p).length + ' Felder',
-    col: ['Felder', (ml) => ml.fields],
-    stats: hitStats('Tic-Tac-Toe', (a, h) => h.tile('Ø Felder je Leg', num(a.fieldsPerLeg, 1))),
+    homeScore: (st, p) => st.leg.owner.filter((o) => o === p).length + tr(' Felder'),
+    col: [tr('Felder'), (ml) => ml.fields],
+    stats: hitStats('Tic-Tac-Toe', (a, h) => h.tile(tr('Ø Felder je Leg'), num(a.fieldsPerLeg, 1))),
   },
   hare: {
     label: 'Hare and Hounds', group: 'party',
     opts: [
-      ['hhStart', 'Hunde starten auf', [[5, '5'], [12, '12']]],
-      ['hhSkip', 'Double/Triple', [[0, '1 Feld'], [1, '2 bzw. 3 Felder']]],
-      ['hhCatch', 'Hund gewinnt beim', [['reach', 'Einholen'], ['pass', 'Überholen']]],
+      ['hhStart', tr('Hunde starten auf'), [[5, '5'], [12, '12']]],
+      ['hhSkip', 'Double/Triple', [[0, tr('1 Feld')], [1, tr('2 bzw. 3 Felder')]]],
+      ['hhCatch', tr('Hund gewinnt beim'), [['reach', tr('Einholen')], ['pass', tr('Überholen')]]],
     ],
     config: (s) => ({ start: s.hhStart, skip: Boolean(s.hhSkip), catch: s.hhCatch }),
     board: boardHare,
     targets: (st) => one(st, hareTarget(st.leg, st.current)),
     turnSum: advSum,
-    homeScore: (st, p) => (p === st.leg.hare ? 'Hase ' : 'Hund ') + Math.max(0, st.leg.pos[p]) + '/20',
-    col: ['Quote', (ml) => pct(ml.hitRate)],
-    overlaySub: (st, ev) => `<p class="ov-sub">${ev.turn.infos.some((i) => i.event === 'caught') ? 'Hase eingeholt' : 'Der Hase ist durch'}</p>`,
-    stats: hitStats('Hare-and-Hounds', (a, h) => `${h.tile('Als Hase', `${a.hareWins} / ${a.hareLegs}`, 'Legs gewonnen')}${h.tile('Als Hund', `${a.houndWins} / ${a.houndLegs}`, 'Legs gewonnen')}`),
+    homeScore: (st, p) => (p === st.leg.hare ? tr('Hase ') : tr('Hund ')) + Math.max(0, st.leg.pos[p]) + '/20',
+    col: [tr('Quote'), (ml) => pct(ml.hitRate)],
+    overlaySub: (st, ev) => `<p class="ov-sub">${ev.turn.infos.some((i) => i.event === 'caught') ? tr('Hase eingeholt') : tr('Der Hase ist durch')}</p>`,
+    stats: hitStats(tr('Hare-and-Hounds'), (a, h) => `${h.tile(tr('Als Hase'), `${a.hareWins} / ${a.hareLegs}`, tr('Legs gewonnen'))}${h.tile(tr('Als Hund'), `${a.houndWins} / ${a.houndLegs}`, tr('Legs gewonnen'))}`),
   },
   follow: {
-    label: 'Follow the Leader', group: 'party',
+    label: tr('Follow the Leader'), group: 'party',
     opts: [
-      ['flSet', 'Ziel festlegen', [['first', 'Erster Treffer'], ['last', 'Letzter Dart (darts501)']]],
-      ['flLives', 'Leben', [[3, '3'], [5, '5']]],
-      ['flPass', 'Eigenes Ziel kommt zurück', [[1, 'Passen erlaubt'], [0, 'Muss werfen']]],
+      ['flSet', tr('Ziel festlegen'), [['first', tr('Erster Treffer')], ['last', tr('Letzter Dart (darts501)')]]],
+      ['flLives', tr('Leben'), [[3, '3'], [5, '5']]],
+      ['flPass', tr('Eigenes Ziel kommt zurück'), [[1, tr('Passen erlaubt')], [0, tr('Muss werfen')]]],
     ],
     config: (s) => ({ lives: s.flLives, set: s.flSet, pass: Boolean(s.flPass) }),
     board: boardFollow,
     targets: (st) => (hunting(st) ? one(st, st.leg.target.s) : []),
     mult: (st) => (hunting(st) && st.leg.target.m > 1 ? st.leg.target.m : 0),
-    turnSum: (t) => (t.infos.some((x) => x.hit) ? '✓' : t.infos[0]?.mode === 'set' ? 'Ziel' : t.stopped ? 'Pass' : '–'),
+    turnSum: (t) => (t.infos.some((x) => x.hit) ? '✓' : t.infos[0]?.mode === 'set' ? tr('Ziel') : t.stopped ? tr('Pass') : '–'),
     // Passen ist nur beim eigenen Ziel möglich. Bei „erster Treffer“ gibt es nichts anderes, dort heißt die Taste immer so.
-    stopLabel: (st) => (st.cfg.set === 'first' || (st.turn && canPass(st.leg, st.current, st.turn, st.cfg)) ? 'Passen' : 'Fertig'),
+    stopLabel: (st) => (st.cfg.set === 'first' || (st.turn && canPass(st.leg, st.current, st.turn, st.cfg)) ? tr('Passen') : tr('Fertig')),
     homeScore: (st, p) => (st.leg.lives[p] > 0 ? st.leg.lives[p] + ' ♥' : 'raus'),
-    col: ['Getroffen', (ml) => pct(ml.hitRate)],
+    col: [tr('Getroffen'), (ml) => pct(ml.hitRate)],
     stats: (f, h) => `<div class="stats">
-      ${h.tile('Ziel getroffen', pct(f.hitRate), `${f.hits} von ${f.tries} Versuchen`)}
-      ${h.tile('Leben verloren', f.lost, `${num(f.lostPerLeg, 1)} je Leg`)}
+      ${h.tile(tr('Ziel getroffen'), pct(f.hitRate), tr('{a} von {b} Versuchen', { a: f.hits, b: f.tries }))}
+      ${h.tile(tr('Leben verloren'), f.lost, tr('{a} je Leg', { a: num(f.lostPerLeg, 1) }))}
       ${h.matchTiles(f)}
-    </div>${h.trend(f.legHistory, 'Ziel getroffen in %', 0)}${h.recent(f.history, 'Follow-the-Leader', 'Ziel getroffen', 0, ' %')}`,
+    </div>${h.trend(f.legHistory, tr('Ziel getroffen in %'), 0)}${h.recent(f.history, tr('Follow-the-Leader'), tr('Ziel getroffen'), 0, PCT)}`,
   },
   knockout: {
-    label: 'Knockout', group: 'party',
+    label: tr('Knockout'), group: 'party',
     opts: [
-      ['koLives', 'Striche bis raus', [[3, '3'], [5, '5']]],
-      ['koBar', 'Zu schlagen', [['prev', 'Vorwerfer'], ['high', 'Höchstwert']]],
+      ['koLives', tr('Striche bis raus'), [[3, '3'], [5, '5']]],
+      ['koBar', tr('Zu schlagen'), [['prev', tr('Vorwerfer')], ['high', tr('Höchstwert')]]],
     ],
     config: (s) => ({ lives: s.koLives, bar: s.koBar }),
     board: boardKnockout,
     turnSum: ptsSum,
     homeScore: (st, p) => (st.leg.lives[p] > 0 ? st.leg.lives[p] + ' ♥' : 'raus'),
-    col: ['Ø Runde', (ml) => num(ml.ppr)],
-    bar: (st) => (st.turn ? (st.leg.bar === null ? 'Erste Runde gibt vor' : `Zu schlagen <b>${st.leg.bar}</b>`) : ''),
+    col: [tr('Ø Runde'), (ml) => num(ml.ppr)],
+    bar: (st) => (st.turn ? (st.leg.bar === null ? tr('Erste Runde gibt vor') : `${tr('Zu schlagen')} <b>${st.leg.bar}</b>`) : ''),
     stats: (k, h) => `<div class="stats">
-      ${h.tile('Ø Runde', num(k.ppr, 1), `${k.turns} Runden`)}
-      ${h.tile('Striche', k.strikes, `${num(k.strikesPerLeg, 1)} je Leg`)}
+      ${h.tile(tr('Ø Runde'), num(k.ppr, 1), trn(k.turns, '1 Runde', '{n} Runden'))}
+      ${h.tile(tr('Striche'), k.strikes, tr('{a} je Leg', { a: num(k.strikesPerLeg, 1) }))}
       ${h.matchTiles(k)}
-    </div>${h.trend(k.legHistory, 'Ø Runde', 1)}${h.recent(k.history, 'Knockout', 'Ø Runde', 1)}`,
+    </div>${h.trend(k.legHistory, tr('Ø Runde'), 1)}${h.recent(k.history, tr('Knockout'), tr('Ø Runde'), 1)}`,
   },
   gotcha: {
-    label: 'Gotcha', group: 'party',
+    label: tr('Gotcha'), group: 'party',
     opts: [
-      ['goGoal', 'Ziel', [[201, '201'], [301, '301'], [501, '501']], 301],
-      ['goOver', 'Überwerfen', [['bust', 'Bust'], ['back', 'Rest zurück']]],
-      ['goOut', 'Beenden mit', [['any', 'Beliebig'], ['double', 'Doppel']]],
+      ['goGoal', tr('Ziel'), [[201, '201'], [301, '301'], [501, '501']], 301],
+      ['goOver', tr('Überwerfen'), [['bust', 'Bust'], ['back', tr('Rest zurück')]]],
+      ['goOut', tr('Beenden mit'), [['any', tr('Beliebig')], ['double', tr('Doppel')]]],
     ],
     config: (s) => ({ goal: s.goGoal, over: s.goOver, out: s.goOut }),
     board: boardGotcha,
@@ -751,17 +757,17 @@ Object.assign(MODES, {
     homeScore: (st, p) => st.leg.score[p],
     col: ['Ø', (ml) => num(ml.avg)],
     stats: (g, h) => `<div class="stats">
-      ${h.tile('3-Dart-Ø', num(g.avg, 1), `${g.darts} Darts`)}
-      ${h.tile('Gotchas', g.kills, 'Gegner auf 0 gesetzt')}
+      ${h.tile(tr('3-Dart-Ø'), num(g.avg, 1), trn(g.darts, '1 Dart', '{n} Darts'))}
+      ${h.tile(tr('Gotchas'), g.kills, tr('Gegner auf 0 gesetzt'))}
       ${h.matchTiles(g)}
-    </div>${h.trend(g.legHistory, '3-Dart-Ø', 1)}${h.recent(g.history, 'Gotcha', '3-Dart-Ø', 1)}`,
+    </div>${h.trend(g.legHistory, tr('3-Dart-Ø'), 1)}${h.recent(g.history, tr('Gotcha'), tr('3-Dart-Ø'), 1)}`,
   },
   mickey: {
-    label: 'Mickey Mouse', group: 'party',
+    label: tr('Mickey Mouse'), group: 'party',
     opts: [
-      ['mmDt', 'Doppel- und Triple-Feld', B],
-      ['mmOrder', 'Reihenfolge', [[0, 'Beliebig'], [1, 'Der Reihe nach']]],
-      ['mmPoints', 'Punkte', [[0, 'Ohne'], [1, 'Wie Cricket']]],
+      ['mmDt', tr('Doppel- und Triple-Feld'), B],
+      ['mmOrder', tr('Reihenfolge'), [[0, tr('Beliebig')], [1, tr('Der Reihe nach')]]],
+      ['mmPoints', tr('Punkte'), [[0, tr('Ohne')], [1, tr('Wie Cricket')]]],
     ],
     config: (s) => ({ dt: Boolean(s.mmDt), ordered: Boolean(s.mmOrder), points: Boolean(s.mmPoints) }),
     board: boardMarks,
@@ -769,46 +775,46 @@ Object.assign(MODES, {
     turnSum: marksSum,
     homeScore: (st, p) => (st.cfg.points ? st.leg.score[p] : ''),
     col: ['MPR', (ml) => num(ml.mpr, 2)],
-    stats: mprStats('Mickey-Mouse'),
+    stats: mprStats(tr('Mickey-Mouse')),
   },
   shove: {
-    label: "Shove Ha'penny", group: 'party',
-    opts: [['shBull', 'Bull', [[1, 'Mit Bull'], [0, 'Ohne Bull']]]],
+    label: tr("Shove Ha'penny"), group: 'party',
+    opts: [['shBull', 'Bull', [[1, tr('Mit Bull')], [0, tr('Ohne Bull')]]]],
     config: (s) => ({ bull: Boolean(s.shBull) }),
     board: boardMarks,
     nums: () => [1, 2, 3, 4, 5, 6, 7, 8, 9],
     turnSum: marksSum,
     homeScore: () => '',
     col: ['MPR', (ml) => num(ml.mpr, 2)],
-    stats: mprStats("Shove-Ha'penny"),
+    stats: mprStats(tr("Shove-Ha'penny")),
   },
   shanghai: {
-    label: 'Shanghai', group: 'party',
+    label: tr('Shanghai'), group: 'party',
     opts: [
-      ['shRounds', 'Runden', [[7, '1–7'], [10, '1–10'], [20, '1–20']]],
-      ['shInstant', 'Shanghai', [[1, 'Gewinnt sofort'], [0, 'Nur Punkte']]],
+      ['shRounds', tr('Runden'), [[7, '1–7'], [10, '1–10'], [20, '1–20']]],
+      ['shInstant', tr('Shanghai'), [[1, tr('Gewinnt sofort')], [0, tr('Nur Punkte')]]],
     ],
     config: (s) => ({ rounds: s.shRounds, instant: Boolean(s.shInstant) }),
     board: boardShanghai,
     targets: (st) => one(st, shanghaiTarget(st.leg.rounds[st.current] + 1)),
     turnSum: ptsSum,
     homeScore: (st, p) => st.leg.score[p],
-    col: ['Punkte', (ml) => ml.points],
+    col: [tr('Punkte'), (ml) => ml.points],
     bar: (st) => (st.turn ? roundBar(st, st.leg.rounds[st.current] + 1, st.cfg.rounds, tLabel(shanghaiTarget(st.leg.rounds[st.current] + 1))) : ''),
-    overlaySub: (st, ev) => (ev.turn.p === ev.p && ev.turn.infos.some((i) => i.event === 'shanghai') ? '<p class="ov-sub">mit einem Shanghai</p>' : ''),
+    overlaySub: (st, ev) => (ev.turn.p === ev.p && ev.turn.infos.some((i) => i.event === 'shanghai') ? '<p class="ov-sub">' + tr('mit einem Shanghai') + '</p>' : ''),
     stats: (sh, h) => `<div class="stats">
-      ${h.tile('Ø Punkte je Runde', num(sh.ppr, 1), `${sh.turns} Runden`)}
-      ${h.tile('Trefferquote', pct(sh.hitRate), `${sh.hits} von ${sh.darts} Darts auf die Zahl`)}
-      ${h.tile('Beste Punktzahl', sh.bestScore ?? '–', 'in einem Leg')}
-      ${h.tile('Shanghais', sh.shanghais)}
+      ${h.tile(tr('Ø Punkte je Runde'), num(sh.ppr, 1), trn(sh.turns, '1 Runde', '{n} Runden'))}
+      ${h.tile(tr('Trefferquote'), pct(sh.hitRate), tr('{a} von {b} Darts auf die Zahl', { a: sh.hits, b: sh.darts }))}
+      ${h.tile(tr('Beste Punktzahl'), sh.bestScore ?? '–', tr('in einem Leg'))}
+      ${h.tile(tr('Shanghais'), sh.shanghais)}
       ${h.matchTiles(sh)}
-    </div>${h.trend(sh.legHistory, 'Ø Punkte je Runde', 1)}${h.recent(sh.history, 'Shanghai', 'Ø Punkte je Runde', 1)}`,
+    </div>${h.trend(sh.legHistory, tr('Ø Punkte je Runde'), 1)}${h.recent(sh.history, tr('Shanghai'), tr('Ø Punkte je Runde'), 1)}`,
   },
   halveit: {
-    label: 'Halve-It', group: 'party',
+    label: tr('Halve-It'), group: 'party',
     opts: [
-      ['hSet', 'Ziele', [['std', 'Standard (9)'], ['short', 'Kurz (6)'], ['random', 'Zufall (9)']]],
-      ['hRound', 'Halbieren', [['up', 'Aufrunden'], ['down', 'Abrunden']]],
+      ['hSet', tr('Ziele'), [['std', tr('Standard (9)')], ['short', tr('Kurz (6)')], ['random', tr('Zufall (9)')]]],
+      ['hRound', tr('Halbieren'), [['up', tr('Aufrunden')], ['down', tr('Abrunden')]]],
     ],
     config: (s) => ({ set: s.hSet, round: s.hRound }),
     prepare: (cfg) => ({ ...cfg, targets: cfg.set === 'random' ? [] : [...HALVE_SETS[cfg.set]] }),
@@ -817,14 +823,14 @@ Object.assign(MODES, {
     mult: (st) => { const t = st.turn && halveTarget(st.leg, st.current, st.cfg); return t === 'D' || t === 'DB' ? 2 : t === 'T' ? 3 : 0; },
     turnSum: (t) => signed(sumBy(t, 'pts')),
     homeScore: (st, p) => st.leg.score[p],
-    col: ['Punkte', (ml) => ml.score],
+    col: [tr('Punkte'), (ml) => ml.score],
     bar: (st) => (st.turn ? roundBar(st, st.leg.rounds[st.current] + 1, st.leg.stage, halveLabel(halveTarget(st.leg, st.current, st.cfg))) : ''),
-    overlaySub: (st, ev) => `<p class="ov-sub">Endstand ${st.legResults.at(-1).scores[ev.p]}</p>`,
-    stats: endsStats('Halve-It', 'Ø Endstand'),
+    overlaySub: (st, ev) => `<p class="ov-sub">${tr('Endstand')} ${st.legResults.at(-1).scores[ev.p]}</p>`,
+    stats: endsStats(tr('Halve-It'), tr('Ø Endstand')),
   },
   bermuda: {
-    label: 'Bermuda Triangle', group: 'party',
-    opts: [['beRound', 'Halbieren', [['down', 'Abrunden'], ['up', 'Aufrunden']]]],
+    label: tr('Bermuda Triangle'), group: 'party',
+    opts: [['beRound', tr('Halbieren'), [['down', tr('Abrunden')], ['up', tr('Aufrunden')]]]],
     config: (s) => ({ round: s.beRound }),
     prepare: (cfg) => ({ ...cfg, targets: [...BERMUDA] }),
     board: boardHalveit,
@@ -832,113 +838,113 @@ Object.assign(MODES, {
     mult: (st) => { const t = st.turn && halveTarget(st.leg, st.current, st.cfg); return t === 'D' || t === 'DB' ? 2 : t === 'T' ? 3 : 0; },
     turnSum: (t) => signed(sumBy(t, 'pts')),
     homeScore: (st, p) => st.leg.score[p],
-    col: ['Punkte', (ml) => ml.score],
+    col: [tr('Punkte'), (ml) => ml.score],
     bar: (st) => {
       if (!st.turn) return '';
       const t = halveTarget(st.leg, st.current, st.cfg);
-      return roundBar(st, st.leg.rounds[st.current] + 1, st.leg.stage, t === '25' ? '25 + Bull (je 25)' : halveLabel(t));
+      return roundBar(st, st.leg.rounds[st.current] + 1, st.leg.stage, t === '25' ? tr('25 + Bull (je 25)') : halveLabel(t));
     },
-    overlaySub: (st, ev) => `<p class="ov-sub">Endstand ${st.legResults.at(-1).scores[ev.p]}</p>`,
-    stats: endsStats('Bermuda', 'Ø Endstand'),
+    overlaySub: (st, ev) => `<p class="ov-sub">${tr('Endstand')} ${st.legResults.at(-1).scores[ev.p]}</p>`,
+    stats: endsStats(tr('Bermuda'), tr('Ø Endstand')),
   },
   golf: {
-    label: 'Golf', group: 'party',
+    label: tr('Golf'), group: 'party',
     opts: [
-      ['gHoles', 'Löcher', [[9, '9'], [18, '18']]],
-      ['gCount', 'Es zählt', [['last', 'Letzter Dart'], ['best', 'Bester Dart']]],
-      ['gTable', 'Schläge', [['gld', 'D1 · T2 · S3 · 5'], ['darthelp', 'D1 · T3 · S4 · 5']]],
+      ['gHoles', tr('Löcher'), [[9, '9'], [18, '18']]],
+      ['gCount', tr('Es zählt'), [['last', tr('Letzter Dart')], ['best', tr('Bester Dart')]]],
+      ['gTable', tr('Schläge'), [['gld', 'D1 · T2 · S3 · 5'], ['darthelp', 'D1 · T3 · S4 · 5']]],
     ],
     config: (s) => ({ holes: s.gHoles, count: s.gCount, table: s.gTable }),
     board: boardGolf,
     targets: (st) => one(st, golfTarget(golfHole(st.leg, st.current))),
     mult: (st) => (st.turn ? 2 : 0),
     turnSum: (t) => (t.infos.length ? t.infos.at(-1).cur + ' S' : ''),
-    homeScore: (st, p) => st.leg.strokes[p] + ' Schläge',
-    col: ['Ø/Loch', (ml) => num(ml.perHole)],
-    bar: (st) => (st.turn ? `${st.leg.contenders ? 'Stechen' : `Loch ${golfHole(st.leg, st.current)}<small>von ${st.cfg.holes}</small>`} · Ziel <b>${tLabel(golfTarget(golfHole(st.leg, st.current)))}</b>` : ''),
-    overlaySub: (st, ev) => `<p class="ov-sub">${st.legResults.at(-1).scores[ev.p]} Schläge</p>`,
+    homeScore: (st, p) => st.leg.strokes[p] + tr(' Schläge'),
+    col: [tr('Ø/Loch'), (ml) => num(ml.perHole)],
+    bar: (st) => (st.turn ? `${st.leg.contenders ? tr('Stechen') : `${tr('Loch')} ${golfHole(st.leg, st.current)}<small>${tr('von {x}', { x: st.cfg.holes })}</small>`} · ${tr('Ziel')} <b>${tLabel(golfTarget(golfHole(st.leg, st.current)))}</b>` : ''),
+    overlaySub: (st, ev) => `<p class="ov-sub">${trn(st.legResults.at(-1).scores[ev.p], '1 Schlag', '{n} Schläge')}</p>`,
     stats: (g, h) => `<div class="stats">
-      ${h.tile('Ø Schläge je Loch', num(g.perHole, 2), `${g.holes} Löcher`)}
-      ${h.tile('Beste Runde', [9, 18].filter((k) => g.best[k] != null).map((k) => `${g.best[k]} <small>(${k})</small>`).join(' · ') || '–')}
-      ${h.tile('Hole in One', g.aces)}
+      ${h.tile(tr('Ø Schläge je Loch'), num(g.perHole, 2), trn(g.holes, '1 Loch', '{n} Löcher'))}
+      ${h.tile(tr('Beste Runde'), [9, 18].filter((k) => g.best[k] != null).map((k) => `${g.best[k]} <small>(${k})</small>`).join(' · ') || '–')}
+      ${h.tile(tr('Hole in One'), g.aces)}
       ${h.matchTiles(g)}
-    </div>${h.trend(g.legHistory, 'Ø Schläge je Loch', 2)}${h.recent(g.history, 'Golf', 'Ø Schläge je Loch', 2)}`,
+    </div>${h.trend(g.legHistory, tr('Ø Schläge je Loch'), 2)}${h.recent(g.history, tr('Golf'), tr('Ø Schläge je Loch'), 2)}`,
   },
   ninelives: {
-    label: 'Nine Lives', group: 'party',
-    opts: [['nlLives', 'Leben', [[3, '3'], [9, '9']]]],
+    label: tr('Nine Lives'), group: 'party',
+    opts: [['nlLives', tr('Leben'), [[3, '3'], [9, '9']]]],
     config: (s) => ({ lives: s.nlLives }),
     board: boardNine,
     targets: (st) => (st.turn && st.leg.pos[st.current] < 20 ? one(st, st.leg.pos[st.current] + 1) : []),
     turnSum: (t) => '+' + t.infos.filter((x) => x.hit).length,
     homeScore: (st, p) => (st.leg.lives[p] > 0 ? `→ ${st.leg.pos[p] + 1} · ${st.leg.lives[p]} ♥` : 'raus'),
-    col: ['Quote', (ml) => pct(ml.hitRate)],
-    stats: hitStats('Nine-Lives', (a, h) => h.tile('Leben verloren', a.lost, `${num(a.lostPerLeg, 1)} je Leg`)),
+    col: [tr('Quote'), (ml) => pct(ml.hitRate)],
+    stats: hitStats(tr('Nine-Lives'), (a, h) => h.tile(tr('Leben verloren'), a.lost, tr('{a} je Leg', { a: num(a.lostPerLeg, 1) }))),
   },
 
   baseball: {
-    label: 'Baseball', group: 'party',
+    label: tr('Baseball'), group: 'party',
     opts: [
-      ['bbExtra', 'Bei Gleichstand', [['bull', 'Extra-Innings auf Bull'], ['next', 'Weiter mit 10, 11 …']]],
-      ['bbSeventh', '7. Inning', [[0, 'Normal'], [1, 'Ohne Run halbiert']]],
+      ['bbExtra', tr('Bei Gleichstand'), [['bull', tr('Extra-Innings auf Bull')], ['next', tr('Weiter mit 10, 11 …')]]],
+      ['bbSeventh', tr('7. Inning'), [[0, tr('Normal')], [1, tr('Ohne Run halbiert')]]],
     ],
     config: (s) => ({ extra: s.bbExtra, seventh: Boolean(s.bbSeventh) }),
     board: boardBaseball,
     targets: (st) => (st.turn ? one(st, baseballTarget(st.leg.rounds[st.current] + 1, st.cfg)) : []),
     turnSum: (t) => sumBy(t, 'pts') + ' R',
-    homeScore: (st, p) => st.leg.score[p] + ' Runs',
-    col: ['Runs', (ml) => ml.score],
+    homeScore: (st, p) => st.leg.score[p] + tr(' Runs'),
+    col: [tr('Runs'), (ml) => ml.score],
     bar: baseballBar,
-    overlaySub: (st, ev) => `<p class="ov-sub">${st.legResults.at(-1).scores[ev.p]} Runs</p>`,
+    overlaySub: (st, ev) => `<p class="ov-sub">${trn(st.legResults.at(-1).scores[ev.p], '1 Run', '{n} Runs')}</p>`,
     stats: (b, h) => `<div class="stats">
-      ${h.tile('Ø Runs je Spiel', num(b.avgScore, 1), `${b.finishedLegs} Legs`)}
-      ${h.tile('Beste Runs', b.bestScore ?? '–', 'höchstens 81')}
-      ${h.tile('Ø Runs je Inning', num(b.ppi, 2), `${b.turns} Innings`)}
-      ${h.tile('Trefferquote', pct(b.hitRate), `${b.hits} von ${b.darts} Darts auf die Zahl`)}
-      ${h.tile('Perfekte Innings', b.perfect, '9 Runs in einem Inning')}
+      ${h.tile(tr('Ø Runs je Spiel'), num(b.avgScore, 1), trn(b.finishedLegs, '1 Leg', '{n} Legs'))}
+      ${h.tile(tr('Beste Runs'), b.bestScore ?? '–', tr('höchstens 81'))}
+      ${h.tile(tr('Ø Runs je Inning'), num(b.ppi, 2), trn(b.turns, '1 Inning', '{n} Innings'))}
+      ${h.tile(tr('Trefferquote'), pct(b.hitRate), tr('{a} von {b} Darts auf die Zahl', { a: b.hits, b: b.darts }))}
+      ${h.tile(tr('Perfekte Innings'), b.perfect, tr('9 Runs in einem Inning'))}
       ${h.matchTiles(b)}
-    </div>${h.trend(b.legHistory, 'Ø Runs', 1)}${h.recent(b.history, 'Baseball', 'Runs', 0)}`,
+    </div>${h.trend(b.legHistory, tr('Ø Runs'), 1)}${h.recent(b.history, tr('Baseball'), tr('Runs'), 0)}`,
   },
   fives: {
-    label: 'Fives', group: 'party',
+    label: tr('Fives'), group: 'party',
     opts: [
-      ['fvGoal', 'Ziel', [[51, '51'], [50, '50'], [100, '100']]],
-      ['fvOver', 'Über das Ziel', [['bust', 'Genau treffen (Bust)'], ['reach', 'Erreichen reicht']]],
-      ['fvDt', 'Double und Triple', [['full', 'Voller Wert'], ['single', 'Wie Single']]],
+      ['fvGoal', tr('Ziel'), [[51, '51'], [50, '50'], [100, '100']]],
+      ['fvOver', tr('Über das Ziel'), [['bust', tr('Genau treffen (Bust)')], ['reach', tr('Erreichen reicht')]]],
+      ['fvDt', tr('Double und Triple'), [['full', tr('Voller Wert')], ['single', tr('Wie Single')]]],
     ],
     config: (s) => ({ goal: s.fvGoal, over: s.fvOver, dt: s.fvDt }),
     board: boardFives,
     turnSum: (t) => String(fivesSum(t)),
     homeScore: (st, p) => `${st.leg.score[p]}/${st.cfg.goal}`,
-    col: ['Ø/Runde', (ml) => num(ml.ppr)],
+    col: [tr('Ø/Runde'), (ml) => num(ml.ppr)],
     stats: (f, h) => `<div class="stats">
-      ${h.tile('Ø Punkte je Runde', num(f.ppr, 2), `${f.turns} Runden`)}
-      ${h.tile('Teilbare Runden', pct(f.fiveRate), `${f.fives} von ${f.turns}`)}
-      ${h.tile('Busts', f.busts)}
+      ${h.tile(tr('Ø Punkte je Runde'), num(f.ppr, 2), trn(f.turns, '1 Runde', '{n} Runden'))}
+      ${h.tile(tr('Teilbare Runden'), pct(f.fiveRate), tr('{a} von {b}', { a: f.fives, b: f.turns }))}
+      ${h.tile(tr('Busts'), f.busts)}
       ${h.matchTiles(f)}
-    </div>${h.trend(f.legHistory, 'Ø Punkte je Runde', 2)}${h.recent(f.history, 'Fives', 'Ø Punkte je Runde', 2)}`,
+    </div>${h.trend(f.legHistory, tr('Ø Punkte je Runde'), 2)}${h.recent(f.history, tr('Fives'), tr('Ø Punkte je Runde'), 2)}`,
   },
   steeples: {
-    label: 'Steeples', group: 'party',
-    opts: [['stBack', 'Zurück bei', [['miss', 'Runde ohne Treffer'], ['one', 'Fehltreffer: 1 Feld'], ['start', 'Fehltreffer: Rundenbeginn'], ['none', 'Nie']]]],
+    label: tr('Steeples'), group: 'party',
+    opts: [['stBack', tr('Zurück bei'), [['miss', tr('Runde ohne Treffer')], ['one', tr('Fehltreffer: 1 Feld')], ['start', tr('Fehltreffer: Rundenbeginn')], ['none', tr('Nie')]]]],
     config: (s) => ({ back: s.stBack }),
     board: boardSteeples,
     targets: (st) => { const t = st.turn && STEEPLE[st.leg.pos[st.current]]; return t ? one(st, t) : []; },
     turnSum: (t) => { const a = sumBy(t, 'adv'); return t.back || t.infos.some((x) => x.slip) ? `+${a} ↶` : '+' + a; },
     homeScore: (st, p) => { const t = STEEPLE[st.leg.pos[p]]; return t ? '→ ' + tLabel(t) : '✓'; },
-    col: ['Quote', (ml) => pct(ml.hitRate)],
-    overlaySub: (st, ev) => `<p class="ov-sub">Durch in ${st.legResults.at(-1).darts[ev.p]} Darts</p>`,
-    stats: hitStats('Steeples', (a, h) => h.tile('Zurückgesetzt', a.backs, `${num(a.backsPerLeg, 1)} je Leg`)),
+    col: [tr('Quote'), (ml) => pct(ml.hitRate)],
+    overlaySub: (st, ev) => `<p class="ov-sub">${tr('Durch in {n} Darts', { n: st.legResults.at(-1).darts[ev.p] })}</p>`,
+    stats: hitStats(tr('Steeples'), (a, h) => h.tile(tr('Zurückgesetzt'), a.backs, tr('{a} je Leg', { a: num(a.backsPerLeg, 1) }))),
   },
   war: {
-    label: 'War', group: 'party',
+    label: tr('War'), group: 'party',
     opts: [
-      ['warStyle', 'Spielart', [['hold', 'Erobern und halten'], ['rounds', 'Runden']]],
-      ['warSet', 'Felder', [['cricket', '15–20 + Bull'], ['all', '1–20 + Bull']]],
-      ['warNeed', 'Erobern mit', [[3, '3 Marks'], [1, '1 Treffer']], 3, (s) => s.warStyle !== 'rounds'],
-      ['warRounds', 'Runden je Spieler', [[10, '10'], [15, '15'], [20, '20'], [25, '25'], [30, '30']], 10, (s) => s.warStyle === 'rounds'],
-      ['warCount', 'Es zählt', [['marks', 'Marks'], ['hits', 'Treffer']], 'marks', (s) => s.warStyle === 'rounds'],
-      ['warScore', 'Wertung', [['fields', 'Felder zählen'], ['points', 'Punktwert']]],
+      ['warStyle', tr('Spielart'), [['hold', tr('Erobern und halten')], ['rounds', tr('Runden')]]],
+      ['warSet', tr('Felder'), [['cricket', '15–20 + Bull'], ['all', tr('1–20 + Bull')]]],
+      ['warNeed', tr('Erobern mit'), [[3, tr('3 Marks')], [1, tr('1 Treffer')]], 3, (s) => s.warStyle !== 'rounds'],
+      ['warRounds', tr('Runden je Spieler'), [[10, '10'], [15, '15'], [20, '20'], [25, '25'], [30, '30']], 10, (s) => s.warStyle === 'rounds'],
+      ['warCount', tr('Es zählt'), [['marks', tr('Marks')], ['hits', tr('Treffer')]], 'marks', (s) => s.warStyle === 'rounds'],
+      ['warScore', tr('Wertung'), [['fields', tr('Felder zählen')], ['points', tr('Punktwert')]]],
     ],
     config: (s) => ({
       ...(s.warStyle === 'rounds'
@@ -948,7 +954,7 @@ Object.assign(MODES, {
     }),
     board: boardWar,
     nums: (st) => warFields(st.cfg).filter((v) => v !== 25).sort((a, b) => a - b),
-    bar: (st) => (st.turn && warRounds(st.cfg) ? `${st.leg.contenders ? 'Extra-Runde' : `Runde ${st.leg.rounds[st.current] + 1}<small>von ${st.leg.stage}</small>`} · ${warPoints(st.cfg) ? 'meiste Punkte' : 'meiste Felder'} gewinnt` : ''),
+    bar: (st) => (st.turn && warRounds(st.cfg) ? `${st.leg.contenders ? tr('Extra-Runde') : `${tr('Runde')} ${st.leg.rounds[st.current] + 1}<small>${tr('von {x}', { x: st.leg.stage })}</small>`} · ${warPoints(st.cfg) ? tr('meiste Punkte gewinnt') : tr('meiste Felder gewinnt')}` : ''),
     targets: (st) => {
       if (!st.turn) return [];
       if (warRounds(st.cfg)) return warFields(st.cfg).filter((f) => st.leg.owner[f] !== st.current).map((f) => [f, pcolor(st.current)]);
@@ -956,21 +962,21 @@ Object.assign(MODES, {
       return warFields(st.cfg).filter((f) => warOpen(st.leg, f, st.current)).map((f) => [f, pcolor(st.current)]);
     },
     turnSum: (t) => { const c = t.infos.filter((x) => x.capture !== undefined).length; return c ? '+' + c : sumBy(t, 'marks') + ' M'; },
-    homeScore: (st, p) => warScore(st.leg, p) + (st.leg.pts ? ' Punkte' : ' Felder'),
-    col: (st) => (st.leg.pts ? ['Punkte', (ml) => ml.points] : ['Felder', (ml) => ml.fields]),
-    overlaySub: (st) => `<p class="ov-sub">${st.leg.pts ? 'Punkte' : 'Felder'}: ${S.game.playerIds.map((_, q) => `${esc(pname(q))} ${st.legResults.at(-1).scores[q]}`).join(' · ')}</p>`,
+    homeScore: (st, p) => warScore(st.leg, p) + (st.leg.pts ? tr(' Punkte') : tr(' Felder')),
+    col: (st) => (st.leg.pts ? [tr('Punkte'), (ml) => ml.points] : [tr('Felder'), (ml) => ml.fields]),
+    overlaySub: (st) => `<p class="ov-sub">${st.leg.pts ? tr('Punkte') : tr('Felder')}: ${S.game.playerIds.map((_, q) => `${esc(pname(q))} ${st.legResults.at(-1).scores[q]}`).join(' · ')}</p>`,
     stats: (w, h) => `<div class="stats">
-      ${h.tile('Ø Felder je Leg', num(w.fieldsPerLeg, 1), `${w.fieldLegs} Legs nach Feldern`)}
-      ${w.pointLegs ? h.tile('Ø Punkte je Leg', num(w.pointsPerLeg, 1), `${w.pointLegs} Legs nach Punktwert`) : ''}
-      ${h.tile('Eroberungen', w.captures)}
-      ${h.tile('Zurückerobert', w.recaptures)}
-      ${h.tile('Trefferquote', pct(w.hitRate), `${w.hits} von ${w.darts} Darts auf offene Felder`)}
+      ${h.tile(tr('Ø Felder je Leg'), num(w.fieldsPerLeg, 1), tr('{a} Legs nach Feldern', { a: w.fieldLegs }))}
+      ${w.pointLegs ? h.tile(tr('Ø Punkte je Leg'), num(w.pointsPerLeg, 1), tr('{a} Legs nach Punktwert', { a: w.pointLegs })) : ''}
+      ${h.tile(tr('Eroberungen'), w.captures)}
+      ${h.tile(tr('Zurückerobert'), w.recaptures)}
+      ${h.tile(tr('Trefferquote'), pct(w.hitRate), tr('{a} von {b} Darts auf offene Felder', { a: w.hits, b: w.darts }))}
       ${h.matchTiles(w)}
-    </div>${h.trend(w.legHistory, 'Ø Felder je Leg', 1)}${h.recent(w.history, 'War', 'Felder je Leg', 1)}`,
+    </div>${h.trend(w.legHistory, tr('Ø Felder je Leg'), 1)}${h.recent(w.history, tr('War'), tr('Felder je Leg'), 1)}`,
   },
   scram: {
-    label: 'Scram', group: 'party',
-    opts: [['scBull', 'Zahlen', [[1, '1–20 + Bull'], [0, '1–20']]]],
+    label: tr('Scram'), group: 'party',
+    opts: [['scBull', tr('Zahlen'), [[1, tr('1–20 + Bull')], [0, '1–20']]]],
     config: (s) => ({ bull: Boolean(s.scBull) }),
     board: boardScram,
     targets: (st) => {
@@ -980,41 +986,41 @@ Object.assign(MODES, {
     },
     turnSum: (t) => (t.infos[0]?.role === 'stopper' ? '× ' + t.infos.filter((x) => x.closes).length : String(sumBy(t, 'pts'))),
     homeScore: (st, p) => st.leg.score[p],
-    col: ['Punkte', (ml) => ml.score],
-    overlaySub: (st) => `<p class="ov-sub">Scorer-Punkte: ${S.game.playerIds.map((_, q) => `${esc(pname(q))} ${st.legResults.at(-1).scores[q]}`).join(' · ')}</p>`,
+    col: [tr('Punkte'), (ml) => ml.score],
+    overlaySub: (st) => `<p class="ov-sub">${tr('Scorer-Punkte:')} ${S.game.playerIds.map((_, q) => `${esc(pname(q))} ${st.legResults.at(-1).scores[q]}`).join(' · ')}</p>`,
     stats: (sc, h) => `<div class="stats">
-      ${h.tile('Ø Punkte als Scorer', num(sc.avgScore, 0), `${sc.finishedLegs} Legs`)}
-      ${h.tile('Bestwert', sc.bestScore ?? '–')}
-      ${h.tile('Ø Darts als Stopper', num(sc.stopPerLeg, 1), 'bis alle Zahlen zu sind')}
+      ${h.tile(tr('Ø Punkte als Scorer'), num(sc.avgScore, 0), trn(sc.finishedLegs, '1 Leg', '{n} Legs'))}
+      ${h.tile(tr('Bestwert'), sc.bestScore ?? '–')}
+      ${h.tile(tr('Ø Darts als Stopper'), num(sc.stopPerLeg, 1), tr('bis alle Zahlen zu sind'))}
       ${h.matchTiles(sc)}
-    </div>${h.trend(sc.legHistory, 'Punkte als Scorer', 0)}${h.recent(sc.history, 'Scram', 'Punkte als Scorer', 0)}`,
+    </div>${h.trend(sc.legHistory, tr('Punkte als Scorer'), 0)}${h.recent(sc.history, tr('Scram'), tr('Punkte als Scorer'), 0)}`,
   },
 
   highlow: {
-    label: 'High / Low', group: 'party',
+    label: tr('High / Low'), group: 'party',
     opts: [
-      ['hlDir', 'Richtung', [['high', 'High'], ['low', 'Low']]],
-      ['hlPlus', 'Genau um 1 geschafft', [[0, 'Normal'], [1, 'Leben zurück']]],
-      ['hl180', '180', [[0, 'Normal'], [1, 'Kostet ein Leben']], 0, (s) => s.hlDir !== 'low'],
+      ['hlDir', tr('Richtung'), [['high', tr('High')], ['low', tr('Low')]]],
+      ['hlPlus', tr('Genau um 1 geschafft'), [[0, tr('Normal')], [1, tr('Leben zurück')]]],
+      ['hl180', '180', [[0, tr('Normal')], [1, tr('Kostet ein Leben')]], 0, (s) => s.hlDir !== 'low'],
     ],
     config: (s) => ({ dir: s.hlDir, lives: 3, plusOne: Boolean(s.hlPlus), ...(s.hlDir === 'low' ? {} : { ban180: Boolean(s.hl180) }) }),
     board: boardHighlow,
     turnSum: (t) => String(sumBy(t, 'pts')),
     homeScore: (st, p) => (st.leg.lives[p] > 0 ? st.leg.lives[p] + ' ♥' : 'raus'),
-    col: ['Geschafft', (ml) => pct(ml.rate)],
+    col: [tr('Geschafft'), (ml) => pct(ml.rate)],
     bar: highlowBar,
     stats: (k, h) => `<div class="stats">
-      ${h.tile('Vorgabe geschafft', pct(k.rate), `${k.ok} von ${k.tries} Runden`)}
-      ${h.tile('Leben verloren', k.lost, `${num(k.lostPerLeg, 1)} je Leg`)}
+      ${h.tile(tr('Vorgabe geschafft'), pct(k.rate), tr('{a} von {b} Runden', { a: k.ok, b: k.tries }))}
+      ${h.tile(tr('Leben verloren'), k.lost, tr('{a} je Leg', { a: num(k.lostPerLeg, 1) }))}
       ${h.matchTiles(k)}
-    </div>${h.trend(k.legHistory, 'Vorgabe geschafft in %', 0)}${h.recent(k.history, 'High-Low', 'Vorgabe geschafft', 0, ' %')}`,
+    </div>${h.trend(k.legHistory, tr('Vorgabe geschafft in %'), 0)}${h.recent(k.history, tr('High-Low'), tr('Vorgabe geschafft'), 0, PCT)}`,
   },
   snooker: {
-    label: 'Snooker', group: 'party',
+    label: tr('Snooker'), group: 'party',
     opts: [
-      ['snVar', 'Variante', [['d501', '15 Rote (darts501)'], ['tm', 'Kurz: 9 Rote']]],
-      ['snCall', 'Farbe', [[1, 'Mit Ansage'], [0, 'Ohne Ansage']], 1, (s) => s.snVar !== 'tm'],
-      ['snRounds', 'Runden', [[1, '1'], [3, '3'], [5, '5'], [10, '10'], [15, '15']], 10, (s) => s.snVar === 'tm'],
+      ['snVar', tr('Variante'), [['d501', tr('15 Rote (darts501)')], ['tm', tr('Kurz: 9 Rote')]]],
+      ['snCall', tr('Farbe'), [[1, tr('Mit Ansage')], [0, tr('Ohne Ansage')]], 1, (s) => s.snVar !== 'tm'],
+      ['snRounds', tr('Runden'), [[1, '1'], [3, '3'], [5, '5'], [10, '10'], [15, '15']], 10, (s) => s.snVar === 'tm'],
     ],
     config: (s) => (s.snVar === 'tm' ? { variant: 'tm', rounds: s.snRounds } : { variant: 'd501', call: Boolean(s.snCall) }),
     board: boardSnooker,
@@ -1024,29 +1030,29 @@ Object.assign(MODES, {
     // Ansage: Eine Farbe zählt erst, wenn sie vorher angesagt ist. Daneben und Rot brauchen keine Ansage.
     entry: (st, s) => {
       if (!snNeedsCall(st.leg, st.cfg) || snValue(st.cfg, s) === null) return {};
-      return S.call ? { call: S.call } : 'Erst die Farbe ansagen, dann den Dart eingeben.';
+      return S.call ? { call: S.call } : tr('Erst die Farbe ansagen, dann den Dart eingeben.');
     },
     homeScore: (st, p) => st.leg.score[p],
-    col: ['Höchstes Break', (ml) => ml.best],
-    bar: (st) => (st.turn && st.cfg.variant === 'tm' ? `${st.leg.contenders ? 'Stechen' : `Runde ${st.leg.rounds[st.current] + 1}<small>von ${st.leg.stage}</small>`}` : ''),
-    overlaySub: (st) => `<p class="ov-sub">Punkte: ${S.game.playerIds.map((_, q) => `${esc(pname(q))} ${st.legResults.at(-1).scores[q]}`).join(' · ')}</p>`,
+    col: [tr('Höchstes Break'), (ml) => ml.best],
+    bar: (st) => (st.turn && st.cfg.variant === 'tm' ? `${st.leg.contenders ? tr('Stechen') : `${tr('Runde')} ${st.leg.rounds[st.current] + 1}<small>${tr('von {x}', { x: st.leg.stage })}</small>`}` : ''),
+    overlaySub: (st) => `<p class="ov-sub">${tr('Punkte:')} ${S.game.playerIds.map((_, q) => `${esc(pname(q))} ${st.legResults.at(-1).scores[q]}`).join(' · ')}</p>`,
     stats: (sn, h) => `<div class="stats">
-      ${h.tile('Ø Punkte', num(sn.avgScore, 0), `${sn.finishedLegs} Legs`)}
-      ${h.tile('Bestwert', sn.bestScore ?? '–')}
-      ${h.tile('Höchstes Break', sn.bestBreak || '–')}
-      ${h.tile('Treffer', pct(sn.hitRate), `${sn.hits} von ${sn.darts} Darts eingelocht`)}
-      ${h.tile('Fouls', sn.fouls, `${num(sn.foulsPerLeg, 1)} je Leg`)}
+      ${h.tile(tr('Ø Punkte'), num(sn.avgScore, 0), trn(sn.finishedLegs, '1 Leg', '{n} Legs'))}
+      ${h.tile(tr('Bestwert'), sn.bestScore ?? '–')}
+      ${h.tile(tr('Höchstes Break'), sn.bestBreak || '–')}
+      ${h.tile(tr('Treffer'), pct(sn.hitRate), tr('{a} von {b} Darts eingelocht', { a: sn.hits, b: sn.darts }))}
+      ${h.tile(tr('Fouls'), sn.fouls, tr('{a} je Leg', { a: num(sn.foulsPerLeg, 1) }))}
       ${h.matchTiles(sn)}
-    </div>${h.trend(sn.legHistory, 'Ø Punkte', 0)}${h.recent(sn.history, 'Snooker', 'Punkte', 0)}`,
+    </div>${h.trend(sn.legHistory, tr('Ø Punkte'), 0)}${h.recent(sn.history, tr('Snooker'), tr('Punkte'), 0)}`,
   },
 
   // ---------- Training ----------
   atc: {
-    label: 'Around the Clock', group: 'training',
+    label: tr('Around the Clock'), group: 'training',
     opts: [
-      ['atcBull', 'Ziele', [[0, '1–20'], [1, '1–20 + Bull']]],
-      ['atcOrder', 'Reihenfolge', [['asc', 'Aufsteigend'], ['desc', 'Absteigend'], ['random', 'Zufällig']]],
-      ['atcZone', 'Treffer', [['any', 'Jedes Feld'], ['skip', 'D/T springt'], ['double', 'Nur Doppel'], ['triple', 'Nur Triple']]],
+      ['atcBull', tr('Ziele'), [[0, '1–20'], [1, tr('1–20 + Bull')]]],
+      ['atcOrder', tr('Reihenfolge'), [['asc', tr('Aufsteigend')], ['desc', tr('Absteigend')], ['random', tr('Zufällig')]]],
+      ['atcZone', tr('Treffer'), [['any', tr('Jedes Feld')], ['skip', tr('D/T springt')], ['double', tr('Nur Doppel')], ['triple', tr('Nur Triple')]]],
     ],
     config: (s) => ({ zone: s.atcZone, bull: Boolean(s.atcBull), order: s.atcOrder }),
     prepare: (cfg) => { const { targets, ...rest } = cfg; return rest; },
@@ -1056,15 +1062,15 @@ Object.assign(MODES, {
     pre: (st) => ATC_PRE[st.cfg.zone] || 0,
     turnSum: advSum,
     homeScore: (st, p) => { const t = atcTargets(st.cfg)[st.leg.pos[p]]; return t ? '→ ' + tLabel(t) : '✓'; },
-    col: ['Quote', (ml) => pct(ml.hitRate)],
-    overlaySub: (st, ev) => `<p class="ov-sub">Durch in ${st.legResults.at(-1).darts[ev.p]} Darts</p>`,
-    stats: hitStats('Around-the-Clock'),
+    col: [tr('Quote'), (ml) => pct(ml.hitRate)],
+    overlaySub: (st, ev) => `<p class="ov-sub">${tr('Durch in {n} Darts', { n: st.legResults.at(-1).darts[ev.p] })}</p>`,
+    stats: hitStats(tr('Around-the-Clock')),
   },
   dbl: {
-    label: 'Doppel-Training', group: 'training',
+    label: tr('Doppel-Training'), group: 'training',
     opts: [
-      ['dbOrder', 'Reihenfolge', [['asc', 'D1 → D20'], ['desc', 'D20 → D1'], ['random', 'Zufällig']]],
-      ['dbBull', 'Bull am Ende', [[0, 'Nein'], [1, 'Ja']]],
+      ['dbOrder', tr('Reihenfolge'), [['asc', 'D1 → D20'], ['desc', 'D20 → D1'], ['random', tr('Zufällig')]]],
+      ['dbBull', tr('Bull am Ende'), [[0, tr('Nein')], [1, tr('Ja')]]],
     ],
     config: (s) => ({ zone: 'double', order: s.dbOrder, bull: Boolean(s.dbBull) }),
     board: boardDbl,
@@ -1073,18 +1079,18 @@ Object.assign(MODES, {
     pre: () => 2,
     turnSum: advSum,
     homeScore: (st, p) => { const t = atcTargets(st.cfg)[st.leg.pos[p]]; return t ? '→ ' + (t === 25 ? 'Bull' : 'D' + t) : '✓'; },
-    col: ['Quote', (ml) => pct(ml.hitRate)],
-    overlaySub: (st, ev) => `<p class="ov-sub">Durch in ${st.legResults.at(-1).darts[ev.p]} Darts</p>`,
+    col: [tr('Quote'), (ml) => pct(ml.hitRate)],
+    overlaySub: (st, ev) => `<p class="ov-sub">${tr('Durch in {n} Darts', { n: st.legResults.at(-1).darts[ev.p] })}</p>`,
     stats: (a, h) => `<div class="stats">
-      ${h.tile('Darts je Doppel', num(a.perDouble, 2), `${a.hits} Doppel in ${a.darts} Darts`)}
-      ${h.tile('Doppelquote', pct(a.hitRate))}
-      ${h.tile('Bestes Leg', a.bestLeg ? a.bestLeg + ' Darts' : '–')}
+      ${h.tile(tr('Darts je Doppel'), num(a.perDouble, 2), tr('{a} Doppel in {b} Darts', { a: a.hits, b: a.darts }))}
+      ${h.tile(tr('Doppelquote'), pct(a.hitRate))}
+      ${h.tile(tr('Bestes Leg'), a.bestLeg ? a.bestLeg + tr(' Darts') : '–')}
       ${h.matchTiles(a)}
-    </div>${h.trend(a.legHistory, 'Darts je Doppel', 2)}${h.recent(a.history, 'Doppel-Training', 'Darts je Doppel', 2)}`,
+    </div>${h.trend(a.legHistory, tr('Darts je Doppel'), 2)}${h.recent(a.history, tr('Doppel-Training'), tr('Darts je Doppel'), 2)}`,
   },
   chase: {
-    label: 'Chase the Dragon', group: 'training',
-    opts: [['chLaps', 'Durchgänge', [[1, '1'], [3, '3 (Three-headed)']]]],
+    label: tr('Chase the Dragon'), group: 'training',
+    opts: [['chLaps', tr('Durchgänge'), [[1, '1'], [3, tr('3 (Three-headed)')]]]],
     config: (s) => ({ laps: s.chLaps }),
     board: boardChase,
     targets: (st) => { const t = st.turn && chaseTargets(st.cfg)[st.leg.pos[st.current]]; return t ? one(st, t.s) : []; },
@@ -1093,15 +1099,15 @@ Object.assign(MODES, {
 
     turnSum: advSum,
     homeScore: (st, p) => { const t = chaseTargets(st.cfg)[st.leg.pos[p]]; return t ? '→ ' + chaseLabel(t) : '✓'; },
-    col: ['Quote', (ml) => pct(ml.hitRate)],
-    overlaySub: (st, ev) => `<p class="ov-sub">Durch in ${st.legResults.at(-1).darts[ev.p]} Darts</p>`,
-    stats: hitStats('Chase-the-Dragon'),
+    col: [tr('Quote'), (ml) => pct(ml.hitRate)],
+    overlaySub: (st, ev) => `<p class="ov-sub">${tr('Durch in {n} Darts', { n: st.legResults.at(-1).darts[ev.p] })}</p>`,
+    stats: hitStats(tr('Chase-the-Dragon')),
   },
   bobs: {
-    label: "Bob's 27", group: 'training',
+    label: tr("Bob's 27"), group: 'training',
     opts: [
-      ['bBull', 'Ziele', [[1, 'D1–D20 + Bull'], [0, 'D1–D20']]],
-      ['bHard', 'Unter 0', [[1, 'Ausscheiden'], [0, 'Weiterspielen']]],
+      ['bBull', tr('Ziele'), [[1, tr('D1–D20 + Bull')], [0, 'D1–D20']]],
+      ['bHard', tr('Unter 0'), [[1, tr('Ausscheiden')], [0, tr('Weiterspielen')]]],
     ],
     config: (s) => ({ bull: Boolean(s.bBull), hard: Boolean(s.bHard) }),
     board: boardBobs,
@@ -1110,112 +1116,112 @@ Object.assign(MODES, {
     pre: () => 2,
     turnSum: (t) => signed(sumBy(t, 'pts')),
     homeScore: (st, p) => (st.leg.out[p] ? 'raus' : st.leg.score[p]),
-    col: ['Punkte', (ml) => ml.score],
+    col: [tr('Punkte'), (ml) => ml.score],
     bar: (st) => {
       if (!st.turn) return '';
       const t = bobsTarget(st.leg, st.current);
       return roundBar(st, st.leg.rounds[st.current] + 1, st.leg.stage, t === 25 ? 'Bull' : 'D' + t);
     },
-    overlaySub: (st, ev) => `<p class="ov-sub">Endstand ${st.legResults.at(-1).scores[ev.p]}</p>`,
+    overlaySub: (st, ev) => `<p class="ov-sub">${tr('Endstand')} ${st.legResults.at(-1).scores[ev.p]}</p>`,
     stats: (bo, h) => `<div class="stats">
-      ${h.tile('Ø Endstand', num(bo.avgScore, 0), `${bo.finishedLegs} Legs`)}
-      ${h.tile('Bester Endstand', bo.bestScore ?? '–')}
-      ${h.tile('Doppelquote', pct(bo.hitRate), `${bo.hits} von ${bo.darts} Darts aufs Ziel-Doppel`)}
-      ${h.tile('Durchgespielt', bo.finishedLegs ? `${bo.survived} / ${bo.finishedLegs}` : '–', 'Legs ohne Ausscheiden')}
+      ${h.tile(tr('Ø Endstand'), num(bo.avgScore, 0), trn(bo.finishedLegs, '1 Leg', '{n} Legs'))}
+      ${h.tile(tr('Bester Endstand'), bo.bestScore ?? '–')}
+      ${h.tile(tr('Doppelquote'), pct(bo.hitRate), tr('{a} von {b} Darts aufs Ziel-Doppel', { a: bo.hits, b: bo.darts }))}
+      ${h.tile(tr('Durchgespielt'), bo.finishedLegs ? `${bo.survived} / ${bo.finishedLegs}` : '–', tr('Legs ohne Ausscheiden'))}
       ${h.matchTiles(bo)}
-    </div>${h.trend(bo.legHistory, 'Ø Endstand', 0)}${h.recent(bo.history, "Bob's-27", 'Ø Endstand', 0)}`,
+    </div>${h.trend(bo.legHistory, tr('Ø Endstand'), 0)}${h.recent(bo.history, tr("Bob's-27"), tr('Ø Endstand'), 0)}`,
   },
   c121: {
     label: '121', group: 'training',
     opts: [
-      ['cTurns', 'Darts je Versuch', [[1, '3'], [2, '6'], [3, '9']], 3],
-      ['cAttempts', 'Versuche', [[5, '5'], [10, '10'], [20, '20']], 10],
-      ['cFail', 'Fehlversuch', [['down', 'Ziel −1'], ['start', 'Zurück auf 121']]],
-      ['cLock', 'Sichern', [[1, 'Check in 3 Darts sichert'], [0, 'Nie']]],
+      ['cTurns', tr('Darts je Versuch'), [[1, '3'], [2, '6'], [3, '9']], 3],
+      ['cAttempts', tr('Versuche'), [[5, '5'], [10, '10'], [20, '20']], 10],
+      ['cFail', tr('Fehlversuch'), [['down', tr('Ziel −1')], ['start', tr('Zurück auf 121')]]],
+      ['cLock', tr('Sichern'), [[1, tr('Check in 3 Darts sichert')], [0, tr('Nie')]]],
     ],
     config: (s) => ({ start: 121, turns: s.cTurns, attempts: s.cAttempts, fail: s.cFail, lock: Boolean(s.cLock) }),
     board: boardC121,
     turnSum: ptsSum,
     homeScore: (st, p) => '→ ' + st.leg.target[p],
-    col: ['Bestes Ziel', (ml) => ml.best || '–'],
-    bar: (st) => (st.turn ? `${st.leg.contenders ? 'Stechen' : `Versuch ${st.leg.rounds[st.current] + 1}<small>von ${st.leg.stage}</small>`} · Ziel <b>${st.leg.target[st.current]}</b>` : ''),
+    col: [tr('Bestes Ziel'), (ml) => ml.best || '–'],
+    bar: (st) => (st.turn ? `${st.leg.contenders ? tr('Stechen') : `${tr('Versuch')} ${st.leg.rounds[st.current] + 1}<small>${tr('von {x}', { x: st.leg.stage })}</small>`} · ${tr('Ziel')} <b>${st.leg.target[st.current]}</b>` : ''),
     overlaySub: (st, ev) => {
       const r = st.legResults.at(-1);
       const mine = st.darts.filter((x) => x.p === ev.p && x.setNo === r.setNo && x.legNo === r.legNo && x.checkout);
-      return `<p class="ov-sub">${mine.length ? `Bestes Ziel ${Math.max(...mine.map((x) => x.target))} · ${mine.length} ${mine.length === 1 ? 'Check' : 'Checks'}` : 'Kein Check'}</p>`;
+      return `<p class="ov-sub">${mine.length ? `${tr('Bestes Ziel {n}', { n: Math.max(...mine.map((x) => x.target)) })} · ${trn(mine.length, '1 Check', '{n} Checks')}` : tr('Kein Check')}</p>`;
     },
     stats: (cc, h) => `<div class="stats">
-      ${h.tile('Höchstes Ziel', cc.best || '–', 'gecheckt')}
-      ${h.tile('Checkout-Quote', pct(cc.rate), `${cc.checks} von ${cc.attempts} Versuchen`)}
-      ${h.tile('Ø Darts je Check', num(cc.dartsPerCheck, 1))}
+      ${h.tile(tr('Höchstes Ziel'), cc.best || '–', 'gecheckt')}
+      ${h.tile(tr('Checkout-Quote'), pct(cc.rate), tr('{a} von {b} Versuchen', { a: cc.checks, b: cc.attempts }))}
+      ${h.tile(tr('Ø Darts je Check'), num(cc.dartsPerCheck, 1))}
       ${h.matchTiles(cc)}
-    </div>${h.trend(cc.legHistory, 'Checkout-Quote in %', 0)}${h.recent(cc.history, '121', 'Checkout-Quote', 0, ' %')}`,
+    </div>${h.trend(cc.legHistory, tr('Checkout-Quote in %'), 0)}${h.recent(cc.history, '121', tr('Checkout-Quote'), 0, PCT)}`,
   },
   gallery: {
-    label: 'Shooting Gallery', group: 'training',
+    label: tr('Shooting Gallery'), group: 'training',
     opts: [
-      ['gaSet', 'Ziele', [['std', '121–130'], ['own', 'Eigene']]],
-      ['gaOver', 'Überwerfen', [['under', 'Checkt'], ['exact', 'Bust']]],
-      ['gaOut', 'Finish', [['single', 'Beliebig'], ['double', 'Double Out'], ['master', 'Master Out']]],
+      ['gaSet', tr('Ziele'), [['std', '121–130'], ['own', tr('Eigene')]]],
+      ['gaOver', tr('Überwerfen'), [['under', tr('Checkt')], ['exact', 'Bust']]],
+      ['gaOut', 'Finish', [['single', tr('Beliebig')], ['double', 'Double Out'], ['master', 'Master Out']]],
     ],
     config: (s) => ({ over: s.gaOver, out: s.gaOut, ...(s.gaSet === 'own' && gaList(s).length ? { targets: gaList(s) } : {}) }),
     setupExtra: (s) => (s.gaSet === 'own' ? galleryPad(s) : ''),
-    setupCheck: (s) => (s.gaSet === 'own' && !gaList(s).length ? 'Tippe mindestens ein Ziel ein.' : ''),
+    setupCheck: (s) => (s.gaSet === 'own' && !gaList(s).length ? tr('Tippe mindestens ein Ziel ein.') : ''),
     board: boardGallery,
     turnSum: ptsSum,
     homeScore: (st, p) => `${st.leg.score[p]} P · → ${st.leg.target[p]}`,
-    col: ['Punkte', (ml) => ml.score],
-    bar: (st) => (st.turn ? `${st.leg.contenders ? 'Stechen' : `Versuch ${st.leg.rounds[st.current] + 1}<small>von ${st.leg.stage}</small>`} · Ziel <b>${st.leg.target[st.current]}</b>` : ''),
-    overlaySub: (st, ev) => `<p class="ov-sub">${st.legResults.at(-1).scores[ev.p]} Punkte</p>`,
+    col: [tr('Punkte'), (ml) => ml.score],
+    bar: (st) => (st.turn ? `${st.leg.contenders ? tr('Stechen') : `${tr('Versuch')} ${st.leg.rounds[st.current] + 1}<small>${tr('von {x}', { x: st.leg.stage })}</small>`} · ${tr('Ziel')} <b>${st.leg.target[st.current]}</b>` : ''),
+    overlaySub: (st, ev) => `<p class="ov-sub">${trn(st.legResults.at(-1).scores[ev.p], '1 Punkt', '{n} Punkte')}</p>`,
     stats: (ga, h) => `<div class="stats">
-      ${h.tile('Ø Punkte', num(ga.avgScore, 1), `${ga.finishedLegs} Legs mit 121–130, höchstens 120`)}
-      ${h.tile('Bestwert', ga.bestScore ?? '–')}
-      ${h.tile('Checkout-Quote', pct(ga.rate), `${ga.checks} von ${ga.attempts} Versuchen`)}
-      ${h.tile('Ø Darts je Check', num(ga.dartsPerCheck, 1))}
+      ${h.tile(tr('Ø Punkte'), num(ga.avgScore, 1), tr('{a} Legs mit 121–130, höchstens 120', { a: ga.finishedLegs }))}
+      ${h.tile(tr('Bestwert'), ga.bestScore ?? '–')}
+      ${h.tile(tr('Checkout-Quote'), pct(ga.rate), tr('{a} von {b} Versuchen', { a: ga.checks, b: ga.attempts }))}
+      ${h.tile(tr('Ø Darts je Check'), num(ga.dartsPerCheck, 1))}
       ${h.matchTiles(ga)}
-      ${ga.own ? h.tile('Eigene Ziele', ga.own, 'Spiele, nur in der Checkout-Quote') : ''}
-    </div>${h.trend(ga.legHistory, 'Punkte (121–130)', 0)}${h.recent(ga.history, 'Shooting-Gallery', 'Punkte (121–130)', 0)}`,
+      ${ga.own ? h.tile(tr('Eigene Ziele'), ga.own, tr('Spiele, nur in der Checkout-Quote')) : ''}
+    </div>${h.trend(ga.legHistory, tr('Punkte (121–130)'), 0)}${h.recent(ga.history, tr('Shooting-Gallery'), tr('Punkte (121–130)'), 0)}`,
   },
   countup: {
-    label: 'Count-Up', group: 'training',
+    label: tr('Count-Up'), group: 'training',
     opts: [],
     config: () => ({}),
     board: boardCountup,
     turnSum: ptsSum,
     homeScore: (st, p) => st.leg.score[p],
-    col: ['Punkte', (ml) => ml.score],
-    bar: (st) => (st.turn ? `${st.leg.contenders ? 'Stechen' : `Runde ${st.leg.rounds[st.current] + 1}<small>von ${COUNTUP_ROUNDS}</small>`} · jeder Dart zählt` : ''),
-    overlaySub: (st, ev) => `<p class="ov-sub">${st.legResults.at(-1).scores[ev.p]} Punkte</p>`,
+    col: [tr('Punkte'), (ml) => ml.score],
+    bar: (st) => (st.turn ? `${st.leg.contenders ? tr('Stechen') : `${tr('Runde')} ${st.leg.rounds[st.current] + 1}<small>${tr('von {x}', { x: COUNTUP_ROUNDS })}</small>`} · ${tr('jeder Dart zählt')}` : ''),
+    overlaySub: (st, ev) => `<p class="ov-sub">${trn(st.legResults.at(-1).scores[ev.p], '1 Punkt', '{n} Punkte')}</p>`,
     stats: (c, h) => `<div class="stats">
-      ${h.tile('Ø Punkte', num(c.avgScore, 0), `${c.finishedLegs} Legs`)}
-      ${h.tile('Bestwert', c.bestScore ?? '–')}
-      ${h.tile('Ø je Runde', num(c.ppr, 1), `${c.turns} Runden`)}
+      ${h.tile(tr('Ø Punkte'), num(c.avgScore, 0), trn(c.finishedLegs, '1 Leg', '{n} Legs'))}
+      ${h.tile(tr('Bestwert'), c.bestScore ?? '–')}
+      ${h.tile(tr('Ø je Runde'), num(c.ppr, 1), trn(c.turns, '1 Runde', '{n} Runden'))}
       ${h.matchTiles(c)}
-    </div>${h.trend(c.legHistory, 'Punkte', 0)}${h.recent(c.history, 'Count-Up', 'Punkte', 0)}`,
+    </div>${h.trend(c.legHistory, tr('Punkte'), 0)}${h.recent(c.history, tr('Count-Up'), tr('Punkte'), 0)}`,
   },
   jdc: {
-    label: 'JDC Challenge', group: 'training',
-    opts: [['jdReps', 'Umfang', [[1, 'Standard'], [5, 'Lang (5 Durchgänge)']]]],
+    label: tr('JDC Challenge'), group: 'training',
+    opts: [['jdReps', tr('Umfang'), [[1, 'Standard'], [5, tr('Lang (5 Durchgänge)')]]]],
     config: (s) => ({ reps: s.jdReps }),
     board: boardJdc,
     targets: (st) => { if (!st.turn) return []; const t = jdcDartTarget(jdcVisit(st.leg, st.current, st.cfg), st.turn.darts.length); return one(st, t.s); },
     mult: (st) => (st.turn && jdcVisit(st.leg, st.current, st.cfg).kind === 'dbl' ? 2 : 0),
     turnSum: ptsSum,
     homeScore: (st, p) => st.leg.score[p],
-    col: ['Punkte', (ml) => ml.score],
+    col: [tr('Punkte'), (ml) => ml.score],
     bar: (st) => {
       if (!st.turn) return '';
       const v = jdcVisit(st.leg, st.current, st.cfg);
-      return `${v.part ? `Teil ${v.part}` : 'Stechen'}<small>${st.leg.rounds[st.current] + 1}/${st.leg.stage}</small> · Ziel <b>${jdcVisitLabel(v)}</b>`;
+      return `${v.part ? tr('Teil {n}', { n: v.part }) : tr('Stechen')}<small>${st.leg.rounds[st.current] + 1}/${st.leg.stage}</small> ${tr('· Ziel')} <b>${jdcVisitLabel(v)}</b>`;
     },
-    overlaySub: (st, ev) => { const s = st.legResults.at(-1).scores[ev.p]; return `<p class="ov-sub">${s} Punkte${st.cfg.reps === 1 ? ` · Stufe ${jdcGrade(s)}` : ''}</p>`; },
+    overlaySub: (st, ev) => { const s = st.legResults.at(-1).scores[ev.p]; return `<p class="ov-sub">${trn(s, '1 Punkt', '{n} Punkte')}${st.cfg.reps === 1 ? ` · ${tr('Stufe {a}', { a: jdcGrade(s) })}` : ''}</p>`; },
     stats: (j, h) => `<div class="stats">
-      ${h.tile('Ø Gesamt', num(j.avgScore, 0), `${j.finishedLegs} Legs`)}
-      ${h.tile('Bestwert', j.bestScore ?? '–', j.full && j.bestScore != null ? `Stufe ${jdcGrade(j.bestScore)}` : '')}
-      ${h.tile('Ø Teil 1 · 2 · 3', j.partAvg.slice(1).map((v) => num(v, 0)).join(' · '))}
-      ${h.tile('Shanghais', j.shanghais)}
+      ${h.tile(tr('Ø Gesamt'), num(j.avgScore, 0), trn(j.finishedLegs, '1 Leg', '{n} Legs'))}
+      ${h.tile(tr('Bestwert'), j.bestScore ?? '–', j.full && j.bestScore != null ? tr('Stufe {a}', { a: jdcGrade(j.bestScore) }) : '')}
+      ${h.tile(tr('Ø Teil 1 · 2 · 3'), j.partAvg.slice(1).map((v) => num(v, 0)).join(' · '))}
+      ${h.tile(tr('Shanghais'), j.shanghais)}
       ${h.matchTiles(j)}
-    </div>${h.trend(j.legHistory, 'Gesamtpunkte', 0)}${h.recent(j.history, 'JDC', 'Gesamtpunkte', 0)}`,
+    </div>${h.trend(j.legHistory, tr('Gesamtpunkte'), 0)}${h.recent(j.history, 'JDC', tr('Gesamtpunkte'), 0)}`,
   },
 });
 

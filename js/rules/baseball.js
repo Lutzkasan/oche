@@ -8,6 +8,7 @@
 // seventh: „7th Inning Catch" (darts501, getgamesgo): Wer im siebten Inning keinen Run holt, wird halbiert.
 //   ANNAHME: abgerundet. Die Quellen nennen keine Rundung.
 import { roundsLeg, roundActive, settle } from './rounds.js';
+import { tr, trn } from '../i18n.js';
 
 export const INNINGS = 9;
 
@@ -17,7 +18,7 @@ export const baseballTarget = (inning, cfg) => (inning <= INNINGS || (cfg.extra 
 export const baseball = {
   id: 'baseball',
   title: () => 'Baseball',
-  subtitle: (cfg) => [cfg.extra === 'next' ? 'Extra-Innings 10, 11 …' : 'Extra-Innings auf Bull', cfg.seventh ? '7. Inning halbiert' : ''].filter(Boolean).join(' · '),
+  subtitle: (cfg) => [cfg.extra === 'next' ? tr('Extra-Innings 10, 11 …') : tr('Extra-Innings auf Bull'), cfg.seventh ? tr('7. Inning halbiert') : ''].filter(Boolean).join(' · '),
   defaults: { extra: 'bull', seventh: false },
 
   initLeg: (cfg, n) => ({ ...roundsLeg(n, INNINGS), score: Array(n).fill(0), turnRuns: 0 }),

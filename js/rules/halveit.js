@@ -11,6 +11,7 @@
 // Gleiche Regel wie Halve-It, eigener Modus für Menü und Statistik. Die Quelle lässt die Rundung offen,
 // der Autor rundet ab. Abrunden ist deshalb dort voreingestellt, Aufrunden wählbar.
 import { roundsLeg, roundActive, settle } from './rounds.js';
+import { tr, trn } from '../i18n.js';
 
 export const HALVE_SETS = {
   std: ['20', 'D', '19', 'T', '18', '17', '16', '15', 'B'],
@@ -43,14 +44,14 @@ const halvePts = (t, d) => (t === '25' ? 25 : d.s * d.m);
 // Ziel der nächsten Runde von p, im Stechen Bull
 export const halveTarget = (leg, p, cfg) => (leg.contenders ? 'B' : cfg.targets[leg.rounds[p]] ?? 'B');
 
-export const halveLabel = (t) => ({ B: 'Bull', D: 'Doppel', T: 'Triple', 25: '25', DB: 'Bull' }[t] || t);
+export const halveLabel = (t) => ({ B: 'Bull', D: tr('Doppel'), T: 'Triple', 25: '25', DB: 'Bull' }[t] || t);
 // Zahl, die das Tastenfeld hervorhebt (null bei „jedes Doppel/Triple")
 export const halveKey = (t) => (t === 'D' || t === 'T' ? null : /^\d+$/.test(t) && t !== '25' ? Number(t) : 25);
 
 export const halveit = {
   id: 'halveit',
   title: () => 'Halve-It',
-  subtitle: (cfg) => `${{ std: 'Standard', short: 'Kurz', random: 'Zufall' }[cfg.set] || 'Eigene Folge'} · ${cfg.targets.length} Runden${cfg.round === 'down' ? ' · abgerundet' : ''}`,
+  subtitle: (cfg) => `${{ std: 'Standard', short: tr('Kurz'), random: tr('Zufall') }[cfg.set] || tr('Eigene Folge')} · ${trn(cfg.targets.length, '1 Runde', '{n} Runden')}${cfg.round === 'down' ? ' · ' + tr('abgerundet') : ''}`,
   defaults: { set: 'std', round: 'up' },
   // Nur „Zufall" lost je Leg neu. Bermuda erbt draw und hat kein set, bekommt also nichts Neues.
   draw: (cfg, n, rnd) => (cfg.set === 'random' ? { targets: drawHalveTargets(rnd) } : {}),
@@ -102,6 +103,6 @@ export const bermuda = {
   ...halveit,
   id: 'bermuda',
   title: () => 'Bermuda Triangle',
-  subtitle: (cfg) => `13 Runden · ${cfg.round === 'down' ? 'abgerundet' : 'aufgerundet'}`,
+  subtitle: (cfg) => `${tr('{n} Runden', { n: 13 })} · ${cfg.round === 'down' ? tr('abgerundet') : tr('aufgerundet')}`,
   defaults: { round: 'down' },
 };

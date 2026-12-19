@@ -6,6 +6,7 @@
 // Mehrere Spieler: Wer weiter kommt, liegt vorn, bei gleicher Runde der höhere Stand.
 // Gleichstand an der Spitze → Stechen auf Bull, dort zählt nur der Stand, niemand scheidet aus.
 import { roundsLeg, roundActive, settle } from './rounds.js';
+import { tr, trn } from '../i18n.js';
 
 export const BOBS_START = 27;
 
@@ -15,7 +16,7 @@ export const bobsTarget = (leg, p) => (leg.contenders || leg.rounds[p] >= 20 ? 2
 export const bobs = {
   id: 'bobs',
   title: () => "Bob's 27",
-  subtitle: (cfg) => (cfg.bull ? 'D1–D20 + Bull' : 'D1–D20') + (cfg.hard ? '' : ' · ohne Ausscheiden'),
+  subtitle: (cfg) => (cfg.bull ? 'D1–D20 + Bull' : 'D1–D20') + (cfg.hard ? '' : ' · ' + tr('ohne Ausscheiden')),
   defaults: { bull: true, hard: true },
 
   initLeg: (cfg, n) => ({

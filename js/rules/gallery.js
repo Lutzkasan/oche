@@ -16,6 +16,7 @@
 // ANNAHME: Das Stechen geht mit dem letzten Ziel + 1 weiter, wie nach 130. Ohne targets gilt 121 bis 130.
 import { roundsLeg, roundActive, settle } from './rounds.js';
 import { attemptLeg, attemptDart, nextAttempt } from './checks.js';
+import { tr, trn } from '../i18n.js';
 
 export const GALLERY_FROM = 121;
 export const GALLERY_COUNT = 10;
@@ -27,7 +28,7 @@ export const TARGETS_MIN = 2, TARGETS_MAX = 501, TARGETS_COUNT = 20;
 export const galleryTargets = (cfg) => (cfg.targets?.length ? cfg.targets : Array.from({ length: GALLERY_COUNT }, (_, i) => GALLERY_FROM + i));
 export const galleryOwn = (cfg) => Boolean(cfg.targets?.length);
 export const galleryOut = (cfg) => ({ out: cfg.out ?? 'double', over: cfg.over ?? 'exact' });
-const OUT_LABEL = { single: 'Finish beliebig', double: 'Double Out', master: 'Master Out' };
+const OUT_LABEL = { single: tr('Finish beliebig'), double: 'Double Out', master: 'Master Out' };
 
 export const gallery = {
   id: 'gallery',
@@ -35,8 +36,8 @@ export const gallery = {
   subtitle: (cfg) => {
     const { out, over } = galleryOut(cfg);
     const t = cfg.targets || [];
-    const own = t.length ? `Eigene Ziele ${t.slice(0, 5).join(' ')}${t.length > 5 ? ` +${t.length - 5}` : ''}` : `${GALLERY_FROM}–${GALLERY_FROM + GALLERY_COUNT - 1}`;
-    return `${own} · max. 9 Darts · ${OUT_LABEL[out]} · Überwerfen ${over === 'under' ? 'checkt' : 'ist Bust'}`;
+    const own = t.length ? `${tr('Eigene Ziele')} ${t.slice(0, 5).join(' ')}${t.length > 5 ? ` +${t.length - 5}` : ''}` : `${GALLERY_FROM}–${GALLERY_FROM + GALLERY_COUNT - 1}`;
+    return `${own} · ${tr('max. 9 Darts')} · ${OUT_LABEL[out]} · ${over === 'under' ? tr('Überwerfen checkt') : tr('Überwerfen ist Bust')}`;
   },
   defaults: { over: 'under', out: 'single' },
 

@@ -1,8 +1,9 @@
 // SVG-Grafiken für die Statistik: Verlauf als Liniendiagramm, Trefferbild als Dartscheibe.
 // Reine String-Funktionen ohne Bibliothek, damit die App offline und ohne Build-Schritt läuft.
+import { tr, LANG, LOCALE } from './i18n.js';
 
-const f = (v, d) => v.toFixed(d).replace('.', ',');
-const day = (ts) => new Date(ts).toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit', year: '2-digit' });
+const f = (v, d) => (LANG === 'en' ? v.toFixed(d) : v.toFixed(d).replace('.', ','));
+const day = (ts) => new Date(ts).toLocaleDateString(LOCALE, { day: '2-digit', month: '2-digit', year: '2-digit' });
 
 // ---------- Verlauf ----------
 function niceStep(range) {
@@ -43,16 +44,16 @@ export function lineChart(entries, roll, { decimals = 1, window = 5 } = {}) {
     r: roll.map((v) => f(v, decimals)), at: entries.map((e) => day(e.at)), won: entries.map((e) => e.won), W, T, B, H };
   return `<figure class="lchart">
     <div class="readout" aria-live="polite"></div>
-    <svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Verlauf über ${n} Legs" data-pts='${JSON.stringify(data)}'>
+    <svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${tr('Verlauf über {n} Legs', { n })}" data-pts='${JSON.stringify(data)}'>
       ${grid}${xlab}${raw}${trend}
       <line class="cross" x1="0" x2="0" y1="${T}" y2="${H - B}" visibility="hidden"/>
       <circle class="sel" r="7" visibility="hidden"/>
       <rect class="hit" x="${L - 10}" y="0" width="${W - L - R + 20}" height="${H}"/>
     </svg>
     <figcaption class="legend">
-      <span><svg viewBox="0 0 24 10"><line x1="1" x2="23" y1="5" y2="5" class="trend"/></svg>Schnitt der letzten ${window}</span>
-      ${dense ? '<span><svg viewBox="0 0 24 10"><line x1="1" x2="23" y1="5" y2="5" class="raw"/></svg>einzelnes Leg</span>'
-        : [['won', 'Sieg', (e) => e.won === true], ['lost', 'Niederlage', (e) => e.won === false], ['solo', 'Solo', (e) => e.won == null]]
+      <span><svg viewBox="0 0 24 10"><line x1="1" x2="23" y1="5" y2="5" class="trend"/></svg>${tr('Schnitt der letzten {n}', { n: window })}</span>
+      ${dense ? `<span><svg viewBox="0 0 24 10"><line x1="1" x2="23" y1="5" y2="5" class="raw"/></svg>${tr('einzelnes Leg')}</span>`
+        : [['won', tr('Sieg'), (e) => e.won === true], ['lost', tr('Niederlage'), (e) => e.won === false], ['solo', 'Solo', (e) => e.won == null]]
           .filter(([, , has]) => entries.some(has))
           .map(([cls, label]) => `<span><svg viewBox="0 0 12 12"><circle cx="6" cy="6" r="4.5" class="pt ${cls}"/></svg>${label}</span>`).join('')}
     </figcaption>
@@ -68,7 +69,7 @@ export function bindCharts(root) {
     const show = (i) => {
       cross.setAttribute('x1', d.x[i]); cross.setAttribute('x2', d.x[i]); cross.setAttribute('visibility', 'visible');
       sel.setAttribute('cx', d.x[i]); sel.setAttribute('cy', d.y[i]); sel.setAttribute('visibility', 'visible');
-      out.innerHTML = `<b>${d.v[i]}</b><span>${d.at[i]} · ${d.won[i] == null ? 'Solo' : d.won[i] ? 'Sieg' : 'Niederlage'}</span><span class="r">Schnitt <b>${d.r[i]}</b></span>`;
+      out.innerHTML = `<b>${d.v[i]}</b><span>${d.at[i]} · ${d.won[i] == null ? 'Solo' : d.won[i] ? tr('Sieg') : tr('Niederlage')}</span><span class="r">${tr('Schnitt')} <b>${d.r[i]}</b></span>`;
     };
     const pick = (ev) => {
       const box = svg.getBoundingClientRect();

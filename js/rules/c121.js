@@ -11,11 +11,12 @@
 // Check-Logik: rules/checks.js (gemeinsam mit Shooting Gallery).
 import { roundsLeg, roundActive, settle } from './rounds.js';
 import { attemptLeg, attemptDart, nextAttempt } from './checks.js';
+import { tr, trn } from '../i18n.js';
 
 export const c121 = {
   id: 'c121',
   title: (cfg) => String(cfg.start),
-  subtitle: (cfg) => `${cfg.turns * 3} Darts · ${cfg.attempts} Versuche · ${cfg.fail === 'start' ? 'zurück auf Start' : 'Fehlversuch −1'}${cfg.lock ? ' · 3-Dart-Check sichert' : ''}`,
+  subtitle: (cfg) => `${cfg.turns * 3} Darts · ${trn(cfg.attempts, '1 Versuch', '{n} Versuche')} · ${cfg.fail === 'start' ? tr('zurück auf Start') : tr('Fehlversuch −1')}${cfg.lock ? ' · ' + tr('3-Dart-Check sichert') : ''}`,
   defaults: { start: 121, turns: 3, attempts: 10, fail: 'down', lock: true },
 
   initLeg(cfg, n) {

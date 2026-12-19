@@ -1067,7 +1067,7 @@ ok('Spielerzahl je Modus', () => {
 
 ok('Sicherung: unbekannter Modus oder neueres Schema wird abgelehnt', async () => {
   const base = { app: 'oche', players: [], games: [] };
-  assert.equal(SCHEMA, 12);
+  assert.equal(SCHEMA, 13);
   await assert.rejects(importAll({ ...base, schema: 99 }), /neueren App-Version/);
   await assert.rejects(importAll({ ...base, schema: SCHEMA, games: [{ id: 'g', mode: 'darts9000' }] }), /darts9000/);
 });
@@ -1788,6 +1788,119 @@ ok('Bot-Profil: Prüfung beim Laden und Import', () => {
   assert.equal(validPlayer({ ...p, bot: { level: 40.5 } }), false);
   assert.equal(validPlayer({ ...p, bot: 'x' }), false);
   assert.equal(validConfig({ start: 501, botLevels: [null, 40] }), true);
+});
+
+// ---------- 0.12.0: Zweierteams ----------
+const TX = { start: 101, in: 'single', out: 'single' };
+const teamGame = (mode, cfg, darts, n = 4) => ({ ...game(mode, { ...cfg, team: Array.from({ length: n }, (_, i) => i % (n / 2)) }, n, darts), id: 'tg' });
+
+ok('Teams: Wurfreihenfolge A1, B1, A2, B2, gemeinsamer Rest', () => {
+  const st = replay(teamGame('x01', TX, 'T20 - -  - - -  1 1 1  - - -  5'));
+  assert.equal(st.n, 2); assert.deepEqual(st.members, [[0, 2], [1, 3]]);
+  assert.deepEqual(st.turns.map((t) => t.who), [0, 1, 2, 3]);
+  assert.deepEqual(st.turns.map((t) => t.p), [0, 1, 0, 1]);
+  assert.deepEqual(st.darts.at(-1).who, 0); // offene Aufnahme: wieder A1
+  assert.equal(st.leg.rem[0], 101 - 63 - 5); assert.equal(st.leg.rem[1], 101);
+  assert.equal(st.who, 0); assert.equal(st.current, 0);
+});
+
+ok('Teams: Partner checkt, Sieg für beide, Darts je Spieler', () => {
+  const g = done(teamGame('x01', TX, 'T20 - -  - - -  20 20 1'));
+  const st = replay(g);
+  assert.equal(st.finished, true); assert.equal(st.winner, 0);
+  const a1 = playerStats('p0', [g]).x01, a2 = playerStats('p2', [g]).x01, b1 = playerStats('p1', [g]).x01;
+  assert.equal(a1.darts, 3); assert.equal(a1.points, 60); assert.equal(a1.won, 1); assert.equal(a1.matches, 1);
+  assert.equal(a2.darts, 3); assert.equal(a2.points, 41); assert.equal(a2.won, 1);
+  assert.equal(b1.darts, 3); assert.equal(b1.points, 0); assert.equal(b1.won, 0); assert.equal(b1.matches, 1);
+  assert.equal(playerStats('p3', [g]).x01.darts, 0);
+});
+
+ok('Teams: Wurfreihenfolge läuft über das Leg hinaus weiter', () => {
+  // Leg 1: A1 und A2 spielen 101 aus. Leg 2 wirft Seite B an, danach A mit dem nächsten Partner.
+  const st = replay(teamGame('x01', { ...TX, legs: 2 }, 'T20 - -  - - -  20 20 1  - - -  - - -'));
+  assert.deepEqual(st.turns.map((t) => [t.p, t.who]), [[0, 0], [1, 1], [0, 2], [1, 3], [0, 0]]);
+  assert.equal(st.legIdx, 1);
+});
+
+ok('Teams: Cricket mit gemeinsamen Marks', () => {
+  const cfg = M11.cricket.config(SD11());
+  const st = replay(teamGame('cricket', cfg, 'T20 - -  - - -  20 - -'));
+  assert.deepEqual(st.turns.map((t) => t.who), [0, 1, 2]);
+  assert.equal(RULES.cricket.score(st.leg, 1), 0);
+  assert.notEqual(RULES.cricket.score(st.leg, 0), RULES.cricket.score(replay(teamGame('cricket', cfg, 'T20 - -  - - -')).leg, 0));
+});
+
+ok('Teams: Prüfung und Bots im Team spielen bis zum Ende', () => {
+  assert.equal(validConfig({ start: 501, team: [0, 1, 0, 1] }), true);
+  for (const mode of ['x01', 'cricket']) {
+    const levels = [70, 60, 50, 40], rnd = rng(11);
+    let cfg = { ...M11[mode].config(SD11()), legs: 1, sets: 1 };
+    cfg = { ...prepareConfig(mode, cfg, 4, 77), botLevels: levels, team: [0, 1, 0, 1] };
+    const g = { mode, config: cfg, playerIds: ['p0', 'p1', 'p2', 'p3'], darts: [] };
+    let st = replay(g);
+    while (!st.finished && g.darts.length < 3000) { g.darts.push({ ...bot.botEntry(st, levels[st.who], { rnd, canStop: canStop(st) }), t: 0 }); st = replay(g); }
+    assert.equal(st.finished, true, `${mode}: Teamspiel mit Bots endet`);
+    assert.ok(new Set(st.turns.map((t) => t.who)).size === 4, `${mode}: alle vier werfen`);
+  }
+});
+
+// ---------- 0.13.0: Englisch ----------
+const { allKeys, placeholders } = await import('../tools/i18n-keys.mjs');
+const { EN } = await import('../js/lang/en.js');
+const { HELP_DE, TERMS_DE } = await import('../js/help.js');
+const { HELP_EN, TERMS_EN } = await import('../js/help-en.js');
+
+ok('Englisch: jeder Text im Code steht in en.js, mit denselben Platzhaltern, nichts Unbenutztes', () => {
+  const { keys, bad } = allKeys();
+  assert.deepEqual(bad, [], 'tr()/trn() nur mit Text-Literalen');
+  const missing = [...new Set(keys.filter((k) => !(k.key in EN)).map((k) => `${k.at} ${k.key}`))];
+  assert.deepEqual(missing, []);
+  for (const k of new Set(keys.map((x) => x.key))) assert.equal(placeholders(EN[k]), placeholders(k), `Platzhalter in „${k}“`);
+  const used = new Set(keys.map((k) => k.key));
+  assert.deepEqual(Object.keys(EN).filter((k) => !used.has(k)), []);
+  assert.ok(keys.length > 600);
+});
+
+ok('Englisch: keine deutschen Zeichen in den Übersetzungen und Spielerklärungen', () => {
+  const de = /[äöüÄÖÜß„]/;
+  for (const [k, v] of Object.entries(EN)) assert.ok(!de.test(v), `en.js: ${k} → ${v}`);
+  const walk = (o, at) => Object.entries(o).forEach(([k, v]) => (typeof v === 'string' ? assert.ok(!de.test(v), `${at}.${k}`) : walk(v, `${at}.${k}`)));
+  walk(HELP_EN, 'HELP_EN'); walk(TERMS_EN, 'TERMS_EN');
+});
+
+ok('Englisch: Spielerklärungen haben dieselben Modi und Optionen wie die deutschen', () => {
+  assert.deepEqual(Object.keys(HELP_EN).sort(), Object.keys(HELP_DE).sort());
+  for (const m of Object.keys(HELP_DE)) {
+    for (const k of ['goal', 'turn', 'score', 'win', 'example']) assert.ok(HELP_EN[m][k], `${m}.${k}`);
+    assert.deepEqual(Object.keys(HELP_EN[m].opts).sort(), Object.keys(HELP_DE[m].opts).sort(), m);
+  }
+  // „Runde“ und „Leg“ hängt die App immer an (app.js, helpHtml)
+  assert.ok('Round' in TERMS_EN && 'Leg' in TERMS_EN && 'Runde' in TERMS_DE);
+});
+
+// Die Sprache steht beim Laden fest. Englisch läuft deshalb in einem eigenen Prozess mit OCHE_LANG=en.
+ok('Englisch: Modi, Untertitel und Optionen erscheinen englisch', () => {
+  const { execFileSync } = process.getBuiltinModule('node:child_process');
+  const code = `
+    const { MODES } = await import('./js/modes.js');
+    const { RULES } = await import('./js/engine.js');
+    const { HELP, TERMS } = await import('./js/help.js');
+    const out = [];
+    for (const [m, u] of Object.entries(MODES)) {
+      out.push(u.label);
+      for (const [, label, vals] of u.opts || []) { out.push(label); for (const [v, t] of vals) out.push(t); }
+      for (const [, , vals] of u.opts || []) for (const [v] of vals) {
+        const s = Object.fromEntries((u.opts || []).map(([k, , vs]) => [k, vs[0][0]]));
+        try { out.push(RULES[m].subtitle({ ...RULES[m].defaults, ...u.config(s), targets: [121, 122], numbers: [1, 2, 3, 4, 5, 6] })); } catch {}
+      }
+    }
+    console.log(JSON.stringify({ out, help: HELP.x01.goal, term: Object.keys(TERMS)[0] }));`;
+  const r = JSON.parse(execFileSync(process.execPath, ['--input-type=module', '-e', code], { cwd: new URL('..', import.meta.url), env: { ...process.env, OCHE_LANG: 'en' } }).toString());
+  const german = r.out.filter((x) => /[äöüÄÖÜß]|\b(und|mit|ohne|nach|oder|Runde|Leben|Ziel|Treffer|Zahl)\b/.test(x));
+  assert.ok(r.out.length > 300, String(r.out.length));
+  assert.deepEqual(german, []);
+  assert.match(r.help, /Bring your score/);
+  assert.equal(r.term, 'Round');
 });
 
 await Promise.all(pending);

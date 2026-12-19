@@ -4,13 +4,14 @@
 // ANNAHME Gleichstand: Stechen wie in den anderen Rundenspielen, nur die Punktgleichen werfen je eine weitere
 //   Runde, bis eine Runde einen Sieger hat (rounds.js). Die Quellen regeln das nicht.
 import { roundsLeg, roundActive, settle } from './rounds.js';
+import { tr, trn } from '../i18n.js';
 
 export const COUNTUP_ROUNDS = 8;
 
 export const countup = {
   id: 'countup',
   title: () => 'Count-Up',
-  subtitle: () => `${COUNTUP_ROUNDS} Runden · jeder Dart zählt`,
+  subtitle: () => tr('{n} Runden · jeder Dart zählt', { n: COUNTUP_ROUNDS }),
   defaults: {},
 
   initLeg: (cfg, n) => ({ ...roundsLeg(n, COUNTUP_ROUNDS), score: Array(n).fill(0) }),
