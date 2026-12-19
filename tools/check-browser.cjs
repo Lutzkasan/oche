@@ -1,5 +1,5 @@
 // Browserprüfung (ab 0.10.0, Bots, War-Punktwert, Farben und Einstellungen ab 0.11.0, Teams und Bot-Farbe ab 0.12.0,
-// Englisch ab 0.13.0: alle Modi auf Englisch ohne deutsche Wörter, Sprachwechsel): Fußzeile, Statistik je Leg und je Startwert, Zurück-Geste, D/T-Vorwahl,
+// Englisch ab 0.13.0: alle Modi auf Englisch ohne deutsche Wörter, Sprachwechsel, Tic-Tac-Toe-Felder und Follow mit kleinem Single ab 0.14.0): Fußzeile, Statistik je Leg und je Startwert, Zurück-Geste, D/T-Vorwahl,
 // Gallery mit eigenen Zielen, Regression aller Modi (Start, Dart, Undo, Zurück), Konsolenfehler. Quer und hoch.
 const { chromium } = require('playwright');
 // Aufruf: _site mit python3 -m http.server 8765 ausliefern, dann node tools/check-browser.cjs [URL]
@@ -19,7 +19,7 @@ const ok = (name, cond, extra = '') => { const r = [cond ? 'OK ' : 'FAIL', name,
     await page.goto(URL);
     await page.waitForSelector('.foot');
     const tag = `${w}x${h}`;
-    ok(`${tag} Fußzeile 0.13.0`, (await page.textContent('.foot')).includes('0.13.0'));
+    ok(`${tag} Fußzeile 0.14.0`, (await page.textContent('.foot')).includes('0.14.0'));
     // Testdaten: zwei Spieler, X01-Spiele auf 301 und 501 (beendet)
     await page.evaluate(async () => {
       const db = await new Promise((r, j) => { const q = indexedDB.open('oche'); q.onsuccess = () => r(q.result); q.onerror = j; });
@@ -242,6 +242,50 @@ const ok = (name, cond, extra = '') => { const r = [cond ? 'OK ' : 'FAIL', name,
     ok(`${tag} Teams: Spiel mit config.team gespeichert`, tg && JSON.stringify(tg.config.team) === '[0,1,0,1]' && tg.darts.length >= 12, tg && `${JSON.stringify(tg.config.team)} ${tg.darts.length} Darts`);
     ok(`${tag} Teams: nach beiden Bots ist Anna wieder dran`, (await page.textContent('.thrower')).includes('Anna'));
     await page.goBack(); await page.waitForTimeout(200);
+    // ---------- 0.14.0: Tic-Tac-Toe feste Felder und Unentschieden, Follow mit kleinem Single ----------
+    const lastGame = () => page.evaluate(async () => {
+      const db = await new Promise((r) => { const q = indexedDB.open('oche'); q.onsuccess = () => r(q.result); });
+      const all = await new Promise((r) => { const q = db.transaction('games').objectStore('games').getAll(); q.onsuccess = () => r(q.result); });
+      return all.sort((a, b) => b.createdAt - a.createdAt)[0];
+    });
+    await page.click('[data-a="nav"][data-v="setup"]'); await page.waitForTimeout(150);
+    await page.click('[data-a="setup"][data-k="mode"][data-v="ttt"]'); await page.waitForTimeout(80);
+    const tside = await page.textContent('.setup-side');
+    ok(`${tag} TTT: Optionen Felder und volles Raster`, tside.includes('Fest: T9') && tside.includes('Unentschieden'));
+    await page.click('[data-a="setup"][data-k="tCells"][data-v="fixed"]'); await page.waitForTimeout(60);
+    ok(`${tag} TTT: „Feld nehmen mit“ bei festen Feldern ausgeblendet`, !(await page.textContent('.setup-side')).includes('Feld nehmen mit'));
+    await page.click('[data-a="setup"][data-k="tFull"][data-v="draw"]'); await page.waitForTimeout(60);
+    for (let b; (b = await page.$('[data-a="togglePlayer"].on'));) { await b.click(); await page.waitForTimeout(40); }
+    await page.click('[data-a="togglePlayer"][data-v="pa"]'); await page.click('[data-a="togglePlayer"][data-v="pb"]'); await page.waitForTimeout(60);
+    await page.click('[data-a="start"]'); await page.waitForTimeout(200);
+    const grid = await page.textContent('.tt-grid');
+    ok(`${tag} TTT: Raster zeigt T9, 14 klein, 6 groß`, grid.includes('T9') && grid.includes('14 klein') && grid.includes('6 groß'), grid);
+    ok(`${tag} TTT: Taste „Klein“ da`, Boolean(await page.$('[data-a="small"]')));
+    // Anna: 9 (zählt nicht), Klein + 14 (nimmt Feld 2), -
+    await page.click('[data-a="dart"][data-v="9"]'); await page.waitForTimeout(60);
+    await page.click('[data-a="small"]'); await page.click('[data-a="dart"][data-v="14"]'); await page.waitForTimeout(60);
+    await page.click('[data-a="dart"][data-v="0"]'); await page.waitForTimeout(100);
+    const tg2 = await lastGame();
+    ok(`${tag} TTT: Ringe gespeichert (9 groß, 14 klein)`, tg2.darts[0].r === 'o' && tg2.darts[1].r === 'i' && tg2.darts[2].r === undefined && tg2.config.cells === 'fixed' && tg2.config.full === 'draw', JSON.stringify(tg2.darts));
+    ok(`${tag} TTT: kleines Single nimmt das Feld, Taste wieder aus`, (await page.$$('.t-cell.own')).length === 1 && !(await page.$('[data-a="small"].on')));
+    await page.screenshot({ path: `/tmp/oche-tttbeds-${tag}.png` });
+    await page.goBack(); await page.waitForTimeout(200);
+    // Follow the Leader: Single klein/groß getrennt
+    await page.click('[data-a="nav"][data-v="setup"]'); await page.waitForTimeout(150);
+    await page.click('[data-a="setup"][data-k="mode"][data-v="follow"]'); await page.waitForTimeout(80);
+    await page.click('[data-a="setup"][data-k="flSet"][data-v="first"]'); await page.waitForTimeout(40);
+    await page.click('[data-a="setup"][data-k="flRing"][data-v="1"]'); await page.waitForTimeout(60);
+    for (let b; (b = await page.$('[data-a="togglePlayer"].on'));) { await b.click(); await page.waitForTimeout(40); }
+    await page.click('[data-a="togglePlayer"][data-v="pa"]'); await page.click('[data-a="togglePlayer"][data-v="pb"]'); await page.waitForTimeout(60);
+    await page.click('[data-a="start"]'); await page.waitForTimeout(200);
+    await page.click('[data-a="small"]'); await page.click('[data-a="dart"][data-v="16"]'); await page.waitForTimeout(120);
+    ok(`${tag} Follow: Ziel „16 klein“`, (await page.textContent('.ftarget')).includes('16 klein'));
+    for (let i = 0; i < 3; i++) { await page.click('[data-a="dart"][data-v="16"]'); await page.waitForTimeout(60); }
+    await page.waitForTimeout(100);
+    const fg = await lastGame();
+    ok(`${tag} Follow: große 16 trifft nicht, Ben verliert ein Leben`, fg.config.ring === true && fg.darts.slice(1).every((d) => d.r === 'o') && fg.darts.length === 4 && (await page.textContent('.ftarget')).includes('16 klein'), JSON.stringify(fg.darts));
+    await page.screenshot({ path: `/tmp/oche-followring-${tag}.png` });
+    await page.goBack(); await page.waitForTimeout(200);
     // Daten: Einstellungen da, alte Speicher-Karte weg (Warnung nur bei nicht dauerhaftem Speicher)
     await page.click('[data-a="nav"][data-v="data"]'); await page.waitForTimeout(150);
     const dt = await page.textContent('body');
@@ -269,7 +313,7 @@ const ok = (name, cond, extra = '') => { const r = [cond ? 'OK ' : 'FAIL', name,
     const GERMAN = /[äöüÄÖÜß„]|\b(und|mit|ohne|nicht|Runde|Runden|Leben|Ziel|Treffer|Zahl|Spieler|Spiel|Spiele|zurück|Punkte|Stechen|Quote|Geschafft|Daneben|Fertig|Noch|von|bis|je|Einstellungen|Regeln)\b/;
     const germanIn = (t) => { const m = t.match(GERMAN); return m ? `…${t.slice(Math.max(0, m.index - 30), m.index + 30)}…` : ''; };
     const home = await page.textContent('body');
-    ok(`${tag} Gerätesprache Englisch: Startseite englisch`, home.includes('New game') && home.includes('Version 0.13.0') && !germanIn(home), germanIn(home));
+    ok(`${tag} Gerätesprache Englisch: Startseite englisch`, home.includes('New game') && home.includes('Version 0.14.0') && !germanIn(home), germanIn(home));
     ok(`${tag} html lang=en`, await page.evaluate(() => document.documentElement.lang) === 'en');
     await page.evaluate(async () => {
       const db = await new Promise((r, j) => { const q = indexedDB.open('oche'); q.onsuccess = () => r(q.result); q.onerror = j; });

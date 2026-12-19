@@ -1,6 +1,6 @@
 // Ausführen mit: node test/rules.test.mjs
 import assert from 'node:assert/strict';
-import { replay, matchLine, canStop, RULES, prepareConfig } from '../js/engine.js';
+import { replay, matchLine, canStop, RULES, prepareConfig, dartLabel } from '../js/engine.js';
 import { suggestCheckout, checkoutDarts, solve, PRO_TABLE } from '../js/checkout.js';
 import { playerStats, filterGames, rolling, hasPlay, hasDarts, gameTime } from '../js/stats.js';
 import { atcTarget, dblTargets, atcOrder, atcTargets } from '../js/rules/atc.js';
@@ -8,12 +8,12 @@ import { cricketRows, drawCricketNumbers, CRICKET_ROWS } from '../js/rules/crick
 import { drawNumbers } from '../js/rules/killer.js';
 import { bobsTarget } from '../js/rules/bobs.js';
 import { drawHalveTargets, HALVE_SETS, BERMUDA } from '../js/rules/halveit.js';
-import { drawGrid } from '../js/rules/ttt.js';
+import { drawGrid, drawBeds, parseBed, FIXED_BEDS } from '../js/rules/ttt.js';
 import { hareTarget } from '../js/rules/hare.js';
 import { jdcPlan, jdcGrade } from '../js/rules/jdc.js';
 import { galleryPoints } from '../js/rules/gallery.js';
 import { outStep } from '../js/rules/checks.js';
-import { importAll, mergeItems, tombstone, SCHEMA, sanitize, validGame, validPlayer, validConfig } from '../js/db.js';
+import { importAll, mergeItems, tombstone, SCHEMA, sanitize, validGame, validPlayer, validConfig, validDart } from '../js/db.js';
 
 // Schreibweise der Darts: 20, D20, T20, 25, BULL, - (daneben), X (Aufnahme beenden, Taste „Fertig")
 const D = (txt) => txt.split(/\s+/).filter(Boolean).map((t) => {
@@ -21,6 +21,8 @@ const D = (txt) => txt.split(/\s+/).filter(Boolean).map((t) => {
   if (t === 'X') return { s: 0, m: 0, stop: true };
   if (t === 'BULL') return { s: 25, m: 2 };
   const m = t[0] === 'T' ? 3 : t[0] === 'D' ? 2 : 1;
+  // 14i / 14o: kleines bzw. großes Single (ab 0.14.0)
+  if (m === 1 && /^\d+[io]$/.test(t)) return { s: Number(t.slice(0, -1)), m, r: t.slice(-1) };
   return { s: Number(m === 1 ? t : t.slice(1)), m };
 });
 const game = (mode, config, players, darts) => ({ mode, config: { legs: 1, sets: 1, ...config }, playerIds: Array(players).fill(0).map((_, i) => 'p' + i), darts: D(darts) });
@@ -394,6 +396,49 @@ ok('Tic-Tac-Toe: Raster aus 8 verschiedenen Zahlen, Bull in der Mitte', () => {
   assert.equal(g.length, 9); assert.equal(g[4], 25); assert.equal(new Set(g).size, 9);
 });
 
+ok('Tic-Tac-Toe: Volles Raster ohne Reihe mit „Unentschieden“ → Leg ohne Sieger, nächstes Leg', () => {
+  const st = replay(game('ttt', TT({ full: 'draw', legs: 2 }), 2, '1 2 -  3 4 -  5 6 -  25 7 -  8 - -'));
+  assert.equal(st.finished, false); assert.equal(st.legResults[0].winner, null); assert.deepEqual(st.legs, [0, 0]);
+  assert.equal(st.legNo, 2); assert.equal(st.current, 1); assert.equal(st.lastEvent.draw, true);
+  // Statistik: Leg zählt, aber für niemanden als Sieg
+  const s = playerStats('p0', [game('ttt', TT({ full: 'draw', legs: 2 }), 2, '1 2 -  3 4 -  5 6 -  25 7 -  8 - -')]).ttt;
+  assert.equal(s.legs, 1); assert.equal(s.legsWon, 0);
+});
+
+ok('Tic-Tac-Toe: feste Felder nach dolfdarts, nur das genaue Feld nimmt', () => {
+  const F = TT({ cells: 'fixed', beds: FIXED_BEDS, grid: FIXED_BEDS.map((b) => parseBed(b).s) });
+  let st = replay(game('ttt', F, 2, '9 D9 T9'));
+  assert.equal(st.leg.owner[0], 0); assert.equal(st.darts[0].hit, false); assert.equal(st.darts[2].hit, true);
+  st = replay(game('ttt', F, 2, '14o 14 14i'));
+  assert.equal(st.leg.owner[1], 0); assert.equal(st.darts[1].hit, false); // ohne Ring zählt kein kleines Single
+  st = replay(game('ttt', F, 2, '25 - BULL'));
+  assert.equal(st.leg.owner[4], 0); assert.equal(st.darts[0].hit, false);
+  st = replay(game('ttt', F, 2, '6i 6o -'));
+  assert.equal(st.leg.owner[6], 0); assert.equal(st.darts[0].hit, false);
+  assert.equal(RULES.ttt.rings(F), true); assert.equal(RULES.ttt.rings(TT()), false);
+  // need gilt bei Feldern nicht: ein Treffer reicht auch mit need 4
+  st = replay(game('ttt', { ...F, need: 4 }, 2, 'T9'));
+  assert.equal(st.leg.owner[0], 0);
+});
+
+ok('Dart mit Ring: nur Single auf 1–20, nur i oder o', () => {
+  assert.ok(validDart({ s: 14, m: 1, r: 'i', t: 1 })); assert.ok(validDart({ s: 14, m: 1, r: 'o', t: 1 }));
+  assert.ok(!validDart({ s: 14, m: 3, r: 'i', t: 1 })); assert.ok(!validDart({ s: 25, m: 1, r: 'i', t: 1 }));
+  assert.ok(!validDart({ s: 14, m: 1, r: 'x', t: 1 })); assert.ok(!validDart({ s: 0, m: 1, r: 'o', t: 1 }));
+});
+
+ok('Tic-Tac-Toe: ausgeloste Felder, Bull in der Mitte, acht verschiedene Zahlen', () => {
+  for (let i = 0; i < 50; i++) {
+    const b = drawBeds();
+    assert.equal(b.length, 9); assert.equal(b[4], 'B');
+    const p = b.map(parseBed); assert.ok(p.every(Boolean));
+    assert.equal(new Set(p.map((x) => x.s)).size, 9);
+  }
+  // Über prepareConfig: beds und grid stehen in der config, je Leg neu
+  const cfg = prepareConfig('ttt', { need: 1, cells: 'random', full: 'more', legs: 3, sets: 1 }, 2);
+  assert.equal(cfg.beds.length, 9); assert.deepEqual(cfg.grid, cfg.beds.map((x) => parseBed(x).s)); assert.ok(validConfig(cfg));
+});
+
 // ---------- Hare and Hounds ----------
 const HH = (cfg) => ({ start: 5, skip: false, catch: 'reach', ...cfg });
 const ROUTE = [20, 1, 18, 4, 13, 6, 10, 15, 2, 17, 3, 19, 7, 16, 8, 11, 14, 9, 12, 5];
@@ -445,6 +490,18 @@ ok('Follow the Leader: Festlegen, nachwerfen, neues Ziel mit dem letzten Dart', 
   assert.deepEqual(st.leg.target, { s: 5, m: 2 }); assert.equal(st.leg.setter, 1); assert.deepEqual(st.leg.lives, [3, 3]);
   st = replay(game('follow', FL(), 2, 'T20 X  20 T20 D5  - - -'));
   assert.deepEqual(st.leg.lives, [2, 3]); assert.equal(st.lastEvent.type, 'life');
+});
+
+ok('Follow the Leader: kleines und großes Single getrennt (Big Single)', () => {
+  let st = replay(game('follow', FL({ set: 'first', ring: true }), 2, '16i  16o - -'));
+  assert.deepEqual(st.leg.target, { s: 16, m: 1, r: 'i' }); assert.deepEqual(st.leg.lives, [3, 2]);
+  st = replay(game('follow', FL({ set: 'first', ring: true }), 2, '16i  16i'));
+  assert.equal(st.darts[1].hit, true); assert.deepEqual(st.leg.lives, [3, 3]);
+  // Ohne ring sind beide Ringe ein Feld, auch wenn die Darts Ringe tragen
+  st = replay(game('follow', FL({ set: 'first' }), 2, '16i  16o'));
+  assert.equal(st.darts[1].hit, true); assert.deepEqual(st.leg.target, { s: 16, m: 1 });
+  assert.equal(RULES.follow.rings({ ring: true }), true); assert.equal(RULES.follow.rings({}), false);
+  assert.equal(dartLabel({ s: 16, m: 1, r: 'i' }), '16 klein');
 });
 
 ok('Follow the Leader: Treffer mit dem dritten Dart gibt eine Extra-Aufnahme zum Festlegen', () => {
@@ -1067,7 +1124,7 @@ ok('Spielerzahl je Modus', () => {
 
 ok('Sicherung: unbekannter Modus oder neueres Schema wird abgelehnt', async () => {
   const base = { app: 'oche', players: [], games: [] };
-  assert.equal(SCHEMA, 13);
+  assert.equal(SCHEMA, 14);
   await assert.rejects(importAll({ ...base, schema: 99 }), /neueren App-Version/);
   await assert.rejects(importAll({ ...base, schema: SCHEMA, games: [{ id: 'g', mode: 'darts9000' }] }), /darts9000/);
 });
@@ -1338,6 +1395,9 @@ ok('Statistik: neue Modi (Golf, Gallery, JDC, Follow, Hare, Doppel-Training, Kno
   assert.equal(fl.tries, 1); assert.equal(fl.hits, 0); assert.equal(fl.lost, 1);
   const hh = playerStats('p1', [done(game('hare', HH(), 2, '- - -  5'))]).hare;
   assert.equal(hh.houndWins, 1); assert.equal(hh.hareLegs, 0);
+  // Strecke des Hasen (ab 0.14.0): Hase kommt 2 Felder weit, dann holt der Hund ihn ein
+  const hz = playerStats('p0', [done(game('hare', HH(), 2, '20 1 -  5 20 1'))]).hare;
+  assert.equal(hz.hareLegs, 1); assert.equal(hz.hareAvg, 2); assert.equal(hz.hareWins, 0);
   const db = playerStats('p0', [done(game('dbl', { zone: 'double', order: 'asc', bull: false, targets: dblTargets('asc', false) }, 1, '- D1 - D2'))]).dbl;
   assert.equal(db.perDouble, 2);
   const ko = playerStats('p1', [done(game('knockout', KO({ lives: 1 }), 2, '20 - -  - - -'))]).knockout;
@@ -1711,12 +1771,32 @@ function botGame(mode, levels, seed = 1, cap = 3000, extra = {}) {
 
 ok('Bot: Scheibe – Treffpunkt ergibt das richtige Feld', () => {
   const at = (aim) => bot.fieldAt(...bot.aimPoint(aim));
-  for (const s of [20, 1, 5, 6, 3, 11]) for (const m of [1, 2, 3]) assert.deepEqual(at({ s, m }), { s, m });
+  for (const s of [20, 1, 5, 6, 3, 11]) for (const m of [1, 2, 3]) assert.deepEqual(at({ s, m }), m === 1 ? { s, m, r: 'o' } : { s, m });
+  // Kleines Single (ab 0.14.0): Ziel r 'i' landet zwischen Bull und Triple
+  for (const s of [20, 3, 11]) assert.deepEqual(at({ s, m: 1, r: 'i' }), { s, m: 1, r: 'i' });
   assert.deepEqual(at({ s: 25, m: 2 }), { s: 25, m: 2 }); assert.deepEqual(at({ s: 25, m: 1 }), { s: 25, m: 1 });
   assert.deepEqual(bot.fieldAt(0, 171), { s: 0, m: 1 });
   assert.equal(at({ s: 17, m: 0 }).s, 17);
   // Ohne Streuung trifft der Bot genau
   assert.deepEqual(bot.throwAt({ s: 19, m: 3 }, 0.001, rng(1)), { s: 19, m: 3 });
+});
+
+ok('Bot: Tic-Tac-Toe mit Feldern zielt aufs genaue Feld, Ring nur wenn die Regel ihn braucht', () => {
+  const F = TT({ cells: 'fixed', beds: FIXED_BEDS, grid: FIXED_BEDS.map((b) => parseBed(b).s) });
+  const st = replay(game('ttt', F, 2, ''));
+  assert.deepEqual(bot.botAim(st, 100).aim, { s: 25, m: 2 }); // Mitte zuerst
+  const st2 = replay(game('ttt', F, 2, 'BULL - -  - - -'));
+  assert.deepEqual(bot.botAim(st2, 100).aim, { s: 9, m: 3 }); // dann Ecken: T9
+  const st3 = replay(game('ttt', F, 2, 'BULL T9 -  T7 - -'));
+  // Bot spielt bis zum Ende, alle Darts gültig
+  for (const [mode, cfg] of [['ttt', F], ['follow', FL({ ring: true })], ['ttt', TT()]]) {
+    const g = game(mode, cfg, 2, ''); g.darts = [];
+    let st4 = replay(g), k = 0;
+    while (!st4.finished && k++ < 400) { g.darts.push({ ...bot.botEntrySigma(st4, 8, { rnd: rng(k) }), t: 1 }); st4 = replay(g); }
+    assert.ok(g.darts.every(validDart), mode);
+    assert.equal(g.darts.some((d) => d.r), Boolean(RULES[mode].rings?.(cfg)), mode);
+  }
+  assert.ok(st3);
 });
 
 ok('Bot: Stärke 1–100 linear im Average, Streuung fällt, Stärke aus Average', () => {

@@ -276,6 +276,8 @@ small { color: var(--muted); font-weight: 400; }
 
 /* Taste „Fertig" (Golf, Follow the Leader) */
 .mods.three { grid-template-columns: 1fr 1fr 1fr; }
+.mods.four { grid-template-columns: repeat(4, 1fr); }
+.mod.s.on { background: var(--gold); border-color: var(--gold); color: #1a1a1a; } /* kleines Single (ab 0.14.0) */
 .mod.stop { color: var(--gold); border-color: color-mix(in srgb, var(--gold) 45%, transparent); }
 .mod.stop:not(:disabled) { background: color-mix(in srgb, var(--gold) 16%, var(--panel)); }
 

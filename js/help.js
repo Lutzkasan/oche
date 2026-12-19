@@ -82,17 +82,19 @@ const HELP_DE = {
     goal: 'Hol dir drei Felder in einer Reihe: waagrecht, senkrecht oder diagonal.',
     turn: 'Das Raster hat neun Felder. In der Mitte steht Bull, außen acht Zahlen, die jedes Leg neu ausgelost werden. In deiner Runde nimmst du Felder, indem du ihre Zahl triffst.',
     score: 'Ein genommenes Feld gehört dir für das ganze Leg. Treffer auf besetzte Felder zählen nicht. Genau zwei Spieler.',
-    win: 'Drei in einer Reihe gewinnt sofort. Ist das Raster voll ohne Reihe, gewinnt, wer mehr Felder hat.',
+    win: 'Drei in einer Reihe gewinnt sofort. Ist das Raster voll ohne Reihe, entscheidet die Einstellung „Volles Raster ohne Reihe“.',
     opts: {
+      tCells: 'Zahlen: Jedes Feld ist eine Zahl, jeder Teil der Zahl zählt (siehe „Feld nehmen mit“). Fest: Jedes Feld ist ein genaues Feld der Scheibe, nach der World Dolf Federation: T9, kleine 14, D2, T5, Bull, kleine 17, große 6, T7, D1. Ausgelost: acht Zahlen mit Triple, Double, kleinem oder großem Single, jedes Leg neu, Bull in der Mitte. Bei festen und ausgelosten Feldern nimmt ein Treffer genau auf das Feld es, die 25 zählt nicht fürs Bull. Klein ist das Single zwischen Bull und Triple, groß das zwischen Triple und Double. Für ein kleines Single tippst du vorher „Klein“, sonst zählt ein Single als großes.',
+      tFull: 'Mehr Felder gewinnt: Bei neun Feldern hat immer einer mehr. Unentschieden: Das Leg zählt für niemanden, das nächste Leg beginnt (World Dolf Federation).',
       tNeed: '1 Treffer: Der erste Treffer auf die Zahl nimmt das Feld. 4 Marks: Du brauchst vier Marks auf dem Feld. Single bringt 1, Double 2, Triple 3, bei Bull die 25 einen und das Bull zwei. Wer zuerst vier hat, bekommt das Feld.',
     },
-    example: 'Oben stehen 5, 14 und 9. Hast du 5 und 14 schon, gewinnt ein Treffer auf die 9 das Leg.',
+    example: 'Oben stehen 5, 14 und 9. Hast du 5 und 14 schon, gewinnt ein Treffer auf die 9 das Leg. Mit festen Feldern steht dort T9: Eine einfache 9 nimmt das Feld nicht.',
   },
   hare: {
     goal: 'Als Hase läufst du einmal um die Scheibe. Als Hund holst du den Hasen ein.',
     turn: 'Die Strecke folgt der Scheibe im Uhrzeigersinn: 20, 1, 18, 4, 13 und so weiter bis zur 5. Du wirfst drei Darts auf dein nächstes Feld. Jeder Treffer rückt dich ein Feld vor.',
     score: 'Der Hase startet auf der 20. Die Hunde starten dahinter. Wer das Leg anwirft, ist der Hase. Im nächsten Leg und bei der Revanche wechseln die Rollen. 2 bis 4 Spieler.',
-    win: 'Der Hase gewinnt, wenn er nach 20 Feldern wieder bei der 20 ankommt. Ein Hund gewinnt, sobald er den Hasen einholt.',
+    win: 'Der Hase gewinnt, wenn er nach 20 Feldern wieder bei der 20 ankommt. Ein Hund gewinnt, sobald er den Hasen einholt. Die Statistik hält fest, wie weit der Hase kam (Strecke als Hase, nach darts501).',
     opts: {
       hhStart: '5: Die Hunde sind ein Feld hinter dem Hasen. 12: zwei Felder.',
       hhSkip: '1 Feld: Double und Triple zählen wie ein Single. 2 bzw. 3 Felder: Double rückt zwei Felder vor, Triple drei.',
@@ -109,8 +111,9 @@ const HELP_DE = {
       flSet: 'Erster Treffer: wie oben. Letzter Dart (darts501): Nach dem Treffer legt dein letzter Dart das Ziel fest, „Fertig" beendet die Runde früher. Triffst du das Ziel erst mit dem dritten Dart, bekommst du eine Extra-Runde zum Festlegen. Landet ein festlegender Dart daneben, kostet das ein Leben.',
       flLives: 'Wie viele Leben jeder hat.',
       flPass: 'Passen erlaubt: Kommt dein Ziel zurück, darfst du werfen oder passen, beides ohne Strafe. Muss werfen: Du wirfst wie alle anderen. Verfehlst du, verlierst du ein Leben, und das Ziel geht weiter, bis es jemand trifft.',
+      flRing: 'Klein und groß gleich: Ein Single ist ein Feld, egal in welchem Ring. Klein und groß getrennt (darts501, „Big Single“): Das kleine Single (zwischen Bull und Triple) und das große (zwischen Triple und Double) sind verschiedene Ziele. Für ein kleines Single tippst du vorher „Klein“, sonst zählt ein Single als großes.',
     },
-    example: 'Anna trifft mit dem ersten Dart T20, das ist das Ziel. Ben trifft T20 mit dem ersten Dart und mit dem zweiten D5. Jetzt muss Carla D5 treffen. Trifft Carla D5 erst mit dem dritten Dart, muss auch David D5 treffen. Single innen und außen kann die App nicht unterscheiden, beide zählen als dasselbe Feld.',
+    example: 'Anna trifft mit dem ersten Dart T20, das ist das Ziel. Ben trifft T20 mit dem ersten Dart und mit dem zweiten D5. Jetzt muss Carla D5 treffen. Trifft Carla D5 erst mit dem dritten Dart, muss auch David D5 treffen. Mit „Klein und groß getrennt“ ist „16 klein“ ein eigenes Ziel: Die große 16 trifft es nicht.',
   },
   knockout: {
     goal: 'Übertriff mit jeder Runde die Vorgabe.',

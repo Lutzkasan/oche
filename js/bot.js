@@ -19,7 +19,7 @@ import { checkoutDarts } from './checkout.js';
 import { ALL_DARTS, value } from './rules/x01.js';
 import { cricketRows, mickeyRows, shoveRows, NEED } from './rules/cricket.js';
 import { warFields, warOpen } from './rules/war.js';
-import { LINES } from './rules/ttt.js';
+import { LINES, usesBeds, parseBed } from './rules/ttt.js';
 import { snTable, snIsRed, snOn, snNeedsCall } from './rules/snooker.js';
 import { atcTargets, chaseTargets } from './rules/atc.js';
 import { shanghaiTarget } from './rules/shanghai.js';
@@ -43,6 +43,7 @@ export const levelForAvg = (avg) => clampLevel(1 + ((avg - AVG_MIN) / (AVG_MAX -
 // ---------- Scheibe (WDF-Maße in mm, Radien bis zur Mitte des Drahts) ----------
 const R = { dbull: 6.35, bull: 15.9, tIn: 99, tOut: 107, dIn: 162, dOut: 170 };
 const AIM_R = { 3: 103, 2: 166, 1: 134, 0: 118 };
+const AIM_SMALL = 57; // Mitte des kleinen Singles (zwischen Bull 15,9 und Triple 99)
 
 // Dart an Punkt (x nach rechts, y nach oben, Mitte 0/0)
 export function fieldAt(x, y) {
@@ -53,12 +54,14 @@ export function fieldAt(x, y) {
   const deg = ((Math.atan2(x, y) * 180) / Math.PI + 360 + 9) % 360; // im Uhrzeigersinn ab oben, 20 mittig oben
   const s = BOARD_ORDER[Math.floor(deg / 18) % 20];
   const m = r >= R.tIn && r <= R.tOut ? 3 : r >= R.dIn ? 2 : 1;
-  return { s, m };
+  // Single: kleines (innen, zwischen Bull und Triple) oder großes (außen). botEntry gibt r nur weiter, wenn die Regel es verlangt.
+  return m === 1 ? { s, m, r: r < R.tIn ? 'i' : 'o' } : { s, m };
 }
 
 export function aimPoint(aim) {
   if (aim.s === 25) return aim.m === 1 ? [0, 11] : [0, 0];
-  const a = (BOARD_ORDER.indexOf(aim.s) * 18 * Math.PI) / 180, r = AIM_R[aim.m] ?? AIM_R[0];
+  const a = (BOARD_ORDER.indexOf(aim.s) * 18 * Math.PI) / 180;
+  const r = aim.m === 1 && aim.r === 'i' ? AIM_SMALL : AIM_R[aim.m] ?? AIM_R[0];
   return [r * Math.sin(a), r * Math.cos(a)];
 }
 
@@ -116,7 +119,7 @@ export const sigmaFor = (level) => SIGMA[clampLevel(level) - 1];
 // ---------- Ziele ----------
 const T = (s) => ({ s, m: 3 }), Dd = (s) => ({ s, m: 2 }), S1 = (s) => ({ s, m: 1 }), ANY = (s) => ({ s, m: 0 });
 const BULL = { s: 25, m: 2 }, OUTER = { s: 25, m: 1 };
-const asAim = (d) => (d.s === 25 ? (d.m === 2 ? BULL : OUTER) : { s: d.s, m: d.m });
+const asAim = (d) => (d.s === 25 ? (d.m === 2 ? BULL : OUTER) : d.m === 1 && d.r ? { s: d.s, m: 1, r: d.r } : { s: d.s, m: d.m });
 // Zahl treffen, Ring egal. Bull als Ziel: Mitte.
 const hitAim = (n) => (n === 25 ? BULL : ANY(n));
 const tripleAim = (n) => (n === 25 ? BULL : T(n));
@@ -199,6 +202,7 @@ function tttAim(st) {
   if (c < 0) for (const q of others(st, p)) { c = line(q); if (c >= 0) break; }
   if (c < 0) c = [4, 0, 2, 6, 8, 1, 3, 5, 7].find(free) ?? -1;
   if (c < 0) return T(20);
+  if (usesBeds(st.cfg)) return asAim(parseBed(st.cfg.beds[c]));
   const v = g[c];
   return st.cfg.need === 1 ? hitAim(v) : tripleAim(v);
 }
@@ -385,7 +389,8 @@ export function botEntrySigma(st, sigma, { rnd = Math.random, canStop = false } 
   const plan = (PLANS[st.rule.id] || (() => ({ aim: T(20) })))(st, { rnd, sigma });
   if (plan.stop && canStop) return { s: 0, m: 0, stop: true };
   const aim = plan.aim || T(20);
-  const d = throwAt(aim, sigma, rnd);
+  let d = throwAt(aim, sigma, rnd);
+  if (d.r && !st.rule.rings?.(st.cfg)) { const { r, ...rest } = d; d = rest; }
   return plan.call != null ? { ...d, call: plan.call } : d;
 }
 

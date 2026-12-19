@@ -150,15 +150,17 @@ export const STATS = {
     fin: (a) => { a.fieldsPerLeg = rate(a.fields, a.legs); },
   }),
   hare: hitMode({
-    init: () => ({ hareLegs: 0, hareWins: 0, houndLegs: 0, houndWins: 0 }),
+    init: () => ({ hareLegs: 0, hareWins: 0, houndLegs: 0, houndWins: 0, hareDist: 0 }),
     add(a, { st, p }) {
       // Hase ist, wer das Leg anwirft. Ab 0.10.0 steht der Anwurf im Leg-Ergebnis (starter). Ältere Ergebnisse
       // gibt es nicht, das Replay rechnet sie neu. i % n gilt nur bis Regelversion 1 und war im Satzmodus ab rv 2 falsch.
       st.legResults.forEach((r, i) => {
         const isHare = (r.starter ?? i % st.n) === p;
-        if (isHare) { a.hareLegs++; if (r.winner === p) a.hareWins++; } else { a.houndLegs++; if (r.winner === p) a.houndWins++; }
+        // Strecke des Hasen (ab 0.14.0, darts501: „record the distance the hare travelled“): Felder bis zum Leg-Ende
+        if (isHare) { a.hareLegs++; a.hareDist += Math.min(20, Math.max(0, r.scores[p])); if (r.winner === p) a.hareWins++; } else { a.houndLegs++; if (r.winner === p) a.houndWins++; }
       });
     },
+    fin: (a) => { a.hareAvg = rate(a.hareDist, a.hareLegs); },
   }),
 
   shanghai: {

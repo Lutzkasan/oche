@@ -33,6 +33,7 @@ import { galleryOut, galleryOwn, TARGETS_MIN, TARGETS_MAX, TARGETS_COUNT } from 
 import { INNINGS, baseballTarget } from './rules/baseball.js';
 import { STEEPLE } from './rules/steeples.js';
 import { canPass, passAllowed } from './rules/follow.js';
+import { usesBeds, parseBed } from './rules/ttt.js';
 import { warFields, warOpen, warScore, warRounds, warPoints } from './rules/war.js';
 import { scramNums } from './rules/scram.js';
 import { COUNTUP_ROUNDS } from './rules/countup.js';
@@ -224,7 +225,8 @@ function boardTtt(st) {
   const cells = g.map((v, i) => {
     const o = leg.owner[i];
     const prog = st.cfg.need > 1 && o < 0 ? S.game.playerIds.map((_, p) => (leg.marks[p][i] ? `<i style="--pc:${pcolor(p)}">${leg.marks[p][i]}/${st.cfg.need}</i>` : '')).join('') : '';
-    return `<div class="t-cell ${o >= 0 ? 'own' : ''}" ${o >= 0 ? `style="--pc:${pcolor(o)}"` : ''}><b>${v === 25 ? 'Bull' : v}</b>${o >= 0 ? `<span>${sym[o]}</span>` : ''}${prog ? `<small>${prog}</small>` : ''}</div>`;
+    const lbl = usesBeds(st.cfg) ? dartLabel(parseBed(st.cfg.beds[i])) : v === 25 ? 'Bull' : v;
+    return `<div class="t-cell ${o >= 0 ? 'own' : ''}" ${o >= 0 ? `style="--pc:${pcolor(o)}"` : ''}><b>${lbl}</b>${o >= 0 ? `<span>${sym[o]}</span>` : ''}${prog ? `<small>${prog}</small>` : ''}</div>`;
   }).join('');
   return `<div class="ttt"><div class="tt-heads">${heads}</div><div class="tt-grid">${cells}</div>
     ${st.turn ? `<div class="c-turn" style="--pc:${pcolor(st.current)}"><span>${esc(pname(st.current))}</span>${turnSlots(st)}</div>` : ''}</div>`;
@@ -678,8 +680,13 @@ Object.assign(MODES, {
   },
   ttt: {
     label: 'Tic-Tac-Toe', group: 'party',
-    opts: [['tNeed', tr('Feld nehmen mit'), [[1, tr('1 Treffer')], [4, tr('4 Marks')]]]],
-    config: (s) => ({ need: s.tNeed }),
+    opts: [
+      ['tCells', tr('Felder'), [['nums', tr('Zahlen')], ['fixed', tr('Fest: T9, D2 …')], ['random', tr('Ausgelost')]]],
+      ['tNeed', tr('Feld nehmen mit'), [[1, tr('1 Treffer')], [4, tr('4 Marks')]], 1, (s) => s.tCells === 'nums'],
+      ['tFull', tr('Volles Raster ohne Reihe'), [['more', tr('Mehr Felder gewinnt')], ['draw', tr('Unentschieden')]]],
+    ],
+    config: (s) => ({ need: s.tCells === 'nums' ? s.tNeed : 1, cells: s.tCells, full: s.tFull }),
+    overlaySub: (st, ev) => (ev.draw ? `<p class="ov-sub">${tr('Raster voll, keine Reihe')}</p>` : ''),
     board: boardTtt,
     nums: (st) => st.cfg.grid.filter((v) => v !== 25).sort((a, b) => a - b),
     targets: (st) => (st.turn ? st.cfg.grid.filter((v, i) => st.leg.owner[i] < 0 && v !== 25).map((v) => [v, pcolor(st.current)]) : []),
@@ -701,8 +708,11 @@ Object.assign(MODES, {
     turnSum: advSum,
     homeScore: (st, p) => (p === st.leg.hare ? tr('Hase ') : tr('Hund ')) + Math.max(0, st.leg.pos[p]) + '/20',
     col: [tr('Quote'), (ml) => pct(ml.hitRate)],
-    overlaySub: (st, ev) => `<p class="ov-sub">${ev.turn.infos.some((i) => i.event === 'caught') ? tr('Hase eingeholt') : tr('Der Hase ist durch')}</p>`,
-    stats: hitStats(tr('Hare-and-Hounds'), (a, h) => `${h.tile(tr('Als Hase'), `${a.hareWins} / ${a.hareLegs}`, tr('Legs gewonnen'))}${h.tile(tr('Als Hund'), `${a.houndWins} / ${a.houndLegs}`, tr('Legs gewonnen'))}`),
+    overlaySub: (st, ev) => {
+      const r = st.legResults.at(-1), dist = r ? Math.min(20, Math.max(0, r.scores[r.starter ?? 0])) : 0;
+      return `<p class="ov-sub">${ev.turn.infos.some((i) => i.event === 'caught') ? `${tr('Hase eingeholt')} · ${tr('Strecke {n}/20', { n: dist })}` : tr('Der Hase ist durch')}</p>`;
+    },
+    stats: hitStats(tr('Hare-and-Hounds'), (a, h) => `${h.tile(tr('Als Hase'), `${a.hareWins} / ${a.hareLegs}`, tr('Legs gewonnen'))}${h.tile(tr('Strecke als Hase'), a.hareAvg == null ? '–' : num(a.hareAvg, 1) + '/20', tr('Ø Felder bis zum Leg-Ende'))}${h.tile(tr('Als Hund'), `${a.houndWins} / ${a.houndLegs}`, tr('Legs gewonnen'))}`),
   },
   follow: {
     label: tr('Follow the Leader'), group: 'party',
@@ -710,8 +720,9 @@ Object.assign(MODES, {
       ['flSet', tr('Ziel festlegen'), [['first', tr('Erster Treffer')], ['last', tr('Letzter Dart (darts501)')]]],
       ['flLives', tr('Leben'), [[3, '3'], [5, '5']]],
       ['flPass', tr('Eigenes Ziel kommt zurück'), [[1, tr('Passen erlaubt')], [0, tr('Muss werfen')]]],
+      ['flRing', 'Single', [[0, tr('Klein und groß gleich')], [1, tr('Klein und groß getrennt')]]],
     ],
-    config: (s) => ({ lives: s.flLives, set: s.flSet, pass: Boolean(s.flPass) }),
+    config: (s) => ({ lives: s.flLives, set: s.flSet, pass: Boolean(s.flPass), ring: Boolean(s.flRing) }),
     board: boardFollow,
     targets: (st) => (hunting(st) ? one(st, st.leg.target.s) : []),
     mult: (st) => (hunting(st) && st.leg.target.m > 1 ? st.leg.target.m : 0),

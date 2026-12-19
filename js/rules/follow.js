@@ -24,10 +24,15 @@
 //   werfen wie alle anderen. Verfehlt er, verliert er ein Leben, das Ziel bleibt stehen, bis es jemand trifft.
 //   Keine Taste „Passen“. Fehlt pass (Spiele bis 0.8.1), ist Passen erlaubt wie bisher.
 // Wer keine Leben mehr hat, scheidet aus, der Letzte gewinnt.
-// Grenze der Eingabe: Single innen und außen sind ein Feld. Darts Corner trennt sie („big single").
+// Kleines und großes Single (cfg.ring, ab 0.14.0): Mit true sind das kleine Single (innen, zwischen Bull und Triple)
+//   und das große (außen) verschiedene Ziele (darts501: „Other parts of the 16, i.e. the double, the large single
+//   or treble, do not count“, Darts Corner „big single“). Die App erfasst dann bei jedem Single den Ring (d.r).
+//   Fehlt ring (Spiele bis 0.13.0), sind beide Ringe ein Feld.
 import { tr, trn } from '../i18n.js';
 
-const same = (a, b) => a && b && a.s === b.s && a.m === b.m;
+const same = (a, b, cfg) => a && b && a.s === b.s && a.m === b.m && (!cfg?.ring || a.m !== 1 || a.s === 25 || a.r === b.r);
+// Zielfeld aus einem Dart: mit cfg.ring gehört der Ring eines Singles dazu
+const bed = (d, cfg) => (cfg.ring && d.m === 1 && d.s > 0 && d.s < 25 && d.r ? { s: d.s, m: 1, r: d.r } : { s: d.s, m: d.s ? d.m : 1 });
 export const passAllowed = (cfg) => cfg.pass !== false;
 // Eigenes Ziel kam zurück und ist in dieser Runde noch nicht getroffen. Vor dem ersten Dart ist leg.mode noch
 // der Stand der vorigen Runde, deshalb zählt dort nur das Ziel.
@@ -39,7 +44,8 @@ export const alive = (leg) => leg.lives.map((l, i) => (l > 0 ? i : -1)).filter((
 export const follow = {
   id: 'follow',
   title: () => 'Follow the Leader',
-  subtitle: (cfg) => `${trn(cfg.lives, '1 Leben', '{n} Leben')}${cfg.set === 'first' ? '' : ' · ' + tr('letzter Dart legt fest')}${passAllowed(cfg) ? '' : ' · ' + tr('ohne Passen')}`,
+  subtitle: (cfg) => `${trn(cfg.lives, '1 Leben', '{n} Leben')}${cfg.set === 'first' ? '' : ' · ' + tr('letzter Dart legt fest')}${passAllowed(cfg) ? '' : ' · ' + tr('ohne Passen')}${cfg.ring ? ' · ' + tr('Single klein/groß') : ''}`,
+  rings: (cfg) => Boolean(cfg.ring),
   defaults: { lives: 3 },
   minPlayers: 2,
 
@@ -56,7 +62,7 @@ export const follow = {
     }
     const info = { pts: 0, marks: 0, bust: false, won: false, target: leg.target, mode: leg.mode, own: leg.setter === p, hit: false };
     if (leg.mode === 'hit' && leg.hitAt < 0) {
-      if (same(d, leg.target)) {
+      if (same(d, leg.target, cfg)) {
         leg.hitAt = dartIdx;
         info.hit = true;
         info.event = 'match';
@@ -65,12 +71,12 @@ export const follow = {
     }
     if (cfg.set === 'first') {
       if (!d.s) return info; // daneben legt nichts fest
-      leg.setDart = { s: d.s, m: d.m };
+      leg.setDart = bed(d, cfg);
       info.sets = true;
       info.endTurn = true;
       return info;
     }
-    leg.setDart = { s: d.s, m: d.s ? d.m : 1 };
+    leg.setDart = bed(d, cfg);
     info.sets = true;
     return info;
   },

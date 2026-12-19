@@ -32,7 +32,10 @@ const DB_VERSION = 1;
 //     War nach Punktwert als Felderzählung nachspielen, also mit anderem Sieger.
 // 13 = Zweierteams in X01 und Cricket (config.team: Seite je Position in playerIds). Eine App mit Schema 12 würde
 //     Teamspiele als Einzelspiele mit vier Spielern nachspielen, also mit anderem Stand und Sieger.
-export const SCHEMA = 13;
+// 14 = Single mit Ring (Dart r: 'i' klein, 'o' groß), Tic-Tac-Toe mit config.cells (feste und ausgeloste Felder,
+//     config.beds) und config.full 'draw' (Leg ohne Sieger), Follow the Leader mit config.ring. Eine App mit
+//     Schema 13 würde Ringe übergehen und Tic-Tac-Toe mit Feldern als Zahlen-Raster nachspielen, also mit anderem Sieger.
+export const SCHEMA = 14;
 
 // Löschen hinterlässt einen Lösch-Vermerk statt den Eintrag zu entfernen. Grund: Der Import führt nach ID
 // zusammen. Ein spurlos gelöschter Eintrag käme mit jeder älteren Sicherung zurück. Der Vermerk trägt ein
@@ -62,12 +65,13 @@ const isPrim = (v) => v == null || typeof v === 'boolean' || isNum(v) || (typeof
 export const validConfig = (c) => isObj(c) && Object.keys(c).length <= 32
   && Object.values(c).every((v) => isPrim(v) || (Array.isArray(v) && v.length <= 64 && v.every(isPrim)));
 
-// Dart { s, m, t, call? } oder Stopp-Eintrag { s: 0, m: 0, stop: true }. call = angesagte Zahl (Snooker).
+// Dart { s, m, t, call?, r? } oder Stopp-Eintrag { s: 0, m: 0, stop: true }. call = angesagte Zahl (Snooker).
 const isField = (v) => Number.isInteger(v) && ((v >= 1 && v <= 20) || v === 25);
 export const validDart = (d) => isObj(d) && isTime(d.t) && (d.stop === true
   ? d.s === 0 && d.m === 0
   : Number.isInteger(d.s) && (d.s === 0 || isField(d.s)) && (d.m === 1 || d.m === 2 || d.m === 3)
-    && (d.call == null || isField(d.call)));
+    && (d.call == null || isField(d.call))
+    && (d.r == null || ((d.r === 'i' || d.r === 'o') && d.m === 1 && d.s >= 1 && d.s <= 20)));
 
 export const validPlayer = (p) => isObj(p) && isId(p.id) && typeof p.name === 'string' && p.name.trim().length > 0
   && p.name.length <= 64 && typeof p.color === 'string' && COLOR.test(p.color)

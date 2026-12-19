@@ -13,7 +13,7 @@ import {
   dialog, toast, flash, clearFlash, seg, stepper, isBot, nameHtml, botIcon, sides, sideOf, sideIds, sideCount, isWinner,
 } from './ui.js';
 
-export const APP_VERSION = '0.13.0';
+export const APP_VERSION = '0.14.0';
 export const BUILD = 'dev'; // setzt tools/build.mjs beim Deploy
 const BACKUP_DAYS = 7;
 // Alles, was die App außerhalb von IndexedDB ablegt. Zurücksetzen löscht genau diese Schlüssel.
@@ -319,10 +319,14 @@ function keypad(st) {
   // Bot am Zug: Tasten gesperrt, nur Zurück und Pause. Der Bot wirft von selbst (scheduleBot).
   const bot = !st.finished && botLevel(st.who) != null;
   const off = bot ? ' disabled' : '';
+  // Kleines Single (ab 0.14.0): nur wenn die Regel die Ringe trennt. Ohne Wahl zählt ein Single als großes.
+  const rings = Boolean(st.rule.rings?.(st.cfg));
+  const small = rings ? `<button class="mod s ${S.small ? 'on' : ''}" data-a="small"${off}>${tr('Klein')}</button>` : '';
+  const cols = 2 + (stops ? 1 : 0) + (rings ? 1 : 0);
   return `<section class="pad ${m === 2 ? 'mode-d' : m === 3 ? 'mode-t' : ''} ${nums.length < 20 ? 'cricket' : ''} ${bot ? 'bot-turn' : ''}">
     ${bot ? `<div class="bot-bar" style="--pc:${player(S.game.playerIds[st.who]).color}"><span>${botIcon(player(S.game.playerIds[st.who]))} <b>${esc(player(S.game.playerIds[st.who]).name)}</b> ${S.botPaused ? tr('pausiert') : tr('wirft …')} <small>${tr('Stärke')} ${botLevel(st.who)}</small></span>
       <button class="btn sm" data-a="botPause">${S.botPaused ? tr('Weiter') : tr('Pause')}</button></div>` : ''}
-    <div class="mods ${stops ? 'three' : ''}"><button class="mod d ${m === 2 ? 'on' : ''}${hint(2)}" data-a="mult" data-v="2"${off}>${tr('Double')}</button>
+    <div class="mods ${cols === 3 ? 'three' : cols === 4 ? 'four' : ''}">${small}<button class="mod d ${m === 2 ? 'on' : ''}${hint(2)}" data-a="mult" data-v="2"${off}>${tr('Double')}</button>
       <button class="mod t ${m === 3 ? 'on' : ''}${hint(3)}" data-a="mult" data-v="3"${off}>${tr('Triple')}</button>
       ${stops ? `<button class="mod stop" data-a="stop" ${canStop(st) && !bot ? '' : 'disabled'}>${ui.stopLabel ? ui.stopLabel(st) : tr('Fertig')}</button>` : ''}</div>
     <div class="nums">${nums.map((n) => `<button class="key${tgt(n)}" data-a="dart" data-v="${n}"${off}>${n}</button>`).join('')}</div>
@@ -341,6 +345,11 @@ function overlay(st) {
   const pl = sideOf(S.game, ev.p);
   const co = ui.overlaySub ? ui.overlaySub(st, ev) : '';
   const verb = st.n === 1 ? 'end' : 'won'; // allein gibt es keinen Gegner, das Leg ist nur zu Ende
+  if (ev.draw) {
+    return `<div class="overlay"><div class="ov-card">
+      <p class="ov-kicker">${tr('Leg beendet')}</p><h2>${tr('Unentschieden')}</h2>${co}
+      <div class="ov-btns"><button class="btn" data-a="undo">${tr('Rückgängig')}</button><button class="btn primary" data-a="dismiss">${tr('Nächstes Leg')}</button></div></div></div>`;
+  }
   if (ev.type !== 'match') {
     return `<div class="overlay"><div class="ov-card" style="--pc:${pl.color}">
       <p class="ov-kicker">${ev.type === 'set' ? (verb === 'won' ? tr('Set gewonnen') : tr('Set beendet')) : verb === 'won' ? tr('Leg gewonnen') : tr('Leg beendet')}</p><h2>${nameHtml(pl)}</h2>${co}
@@ -561,7 +570,7 @@ function viewData() {
     <section class="card">
       <h3>${tr('Einstellungen')}</h3>
       <label class="check"><input type="checkbox" data-change="speech" ${S.prefs.speech ? 'checked' : ''}> ${tr('Score-Ansage per Sprachausgabe')}</label>
-      <p class="muted">${tr('Sagt nach jeder Aufnahme die Punkte an (X01, Count-Up, Knockout, High / Low, Gotcha), in X01 dazu den Rest, wenn er sich auschecken lässt, und in den anderen Spielen Ereignisse wie Bust oder Erobert. Es spricht die deutsche Stimme des Tablets.')}</p>
+      <p class="muted">${tr('Sagt nach jeder Aufnahme die Punkte an (X01, Count-Up, Knockout, High / Low, Gotcha), in X01 dazu den Rest, wenn er sich auschecken lässt, und in den anderen Spielen Ereignisse wie Bust oder Erobert. Es spricht die Stimme des Tablets in der Sprache der App.')}</p>
       <label class="select"><span>${tr('Sprache')}</span><select data-change="lang">${LANGS.map(([v, l]) => `<option value="${v}" ${v === LANG ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
       <p class="muted small">${tr('Ein Wechsel lädt die App neu. Laufende Spiele bleiben erhalten.')}</p>
       <div class="btn-row"><button class="btn sm" data-a="speechTest">${tr('Stimme testen')}</button></div>
@@ -662,16 +671,19 @@ function addEntry(entry) {
 // Vorgewählter Multiplikator für den nächsten Dart (modes.js, pre). Ohne Vorwahl Single.
 const preMult = () => (S.st && !S.st.finished && MODES[S.game.mode].pre?.(S.st)) || 1;
 
-function throwDart(s, mOverride, byBot = false) {
+function throwDart(s, mOverride, byBot = false, botRing = null) {
   if (!S.game || S.st.finished) return;
   if (!byBot && botLevel(S.st.who) != null) return; // Tasten sind gesperrt, doppelt hält besser
   // Die Taste 25 gibt immer 25, Bull hat eine eigene Taste (mOverride 2). Bis 0.9.0 machte Double oder Triple
   // aus 25 ein Bull. Mit der Vorwahl (ab 0.10.0) wäre ein Treffer auf 25 dann still als Bull gezählt worden.
-  const m = mOverride || (s === 0 || s === 25 ? 1 : S.mult);
+  const m = mOverride || (s === 0 || s === 25 ? 1 : S.small ? 1 : S.mult);
   const extra = MODES[S.game.mode].entry?.(S.st, s, m) ?? {};
   if (typeof extra === 'string') { toast(extra); return; }
-  if (!addEntry({ s, m, ...extra, t: Date.now() })) return;
+  // Ring des Singles, wenn die Regel ihn braucht (Bot-Darts bringen ihn selbst mit)
+  const ring = byBot ? (botRing ? { r: botRing } : {}) : m === 1 && s >= 1 && s <= 20 && S.st.rule.rings?.(S.st.cfg) ? { r: S.small ? 'i' : 'o' } : {};
+  if (!addEntry({ s, m, ...ring, ...extra, t: Date.now() })) return;
   S.mult = preMult();
+  S.small = false;
   S.call = null;
   navigator.vibrate?.(12);
   saveGame();
@@ -701,6 +713,7 @@ function openGame(g) {
   S.overlaySeen = g.darts.length;
   recompute();
   S.mult = preMult();
+  S.small = false;
   clearFlash();
   S.view = 'game';
   render();
@@ -761,7 +774,7 @@ function botStep() {
   const e = botEntry(S.st, lvl, { canStop: canStop(S.st) });
   if (e.stop) { A.stop(true); return; }
   S.call = e.call ?? null;
-  throwDart(e.s, e.m, true);
+  throwDart(e.s, e.m, true, e.r);
 }
 
 // Score-Ansage (ab 0.11.0, Einstellung unter „Daten“). Stimme des Geräts in der Sprache der App (ab 0.13.0), falls vorhanden.
@@ -973,7 +986,8 @@ const A = {
     const g = S.game;
     startGame(g.mode, { ...g.config }, [...g.playerIds.slice(1), g.playerIds[0]]);
   },
-  mult: (v) => { S.mult = S.mult === Number(v) ? 1 : Number(v); render(); },
+  mult: (v) => { S.mult = S.mult === Number(v) ? 1 : Number(v); S.small = false; render(); },
+  small: () => { S.small = !S.small; if (S.small) S.mult = 1; render(); },
   // Snooker „Mit Ansage“: Farbe vor dem Dart ansagen. Nochmal tippen hebt die Ansage auf.
   snCall: (v) => { S.call = S.call === Number(v) ? null : Number(v); render(); },
   dart: (v) => throwDart(Number(v)),
@@ -984,6 +998,7 @@ const A = {
     if (byBot !== true && botLevel(S.st.who) != null) return;
     if (!addEntry({ s: 0, m: 0, stop: true, t: Date.now() })) return;
     S.mult = preMult();
+    S.small = false;
     saveGame();
     announce();
   },
@@ -1004,6 +1019,7 @@ const A = {
     S.call = null;
     S.overlaySeen = S.game.darts.length;
     S.mult = preMult();
+    S.small = false;
     saveGame();
   },
   dismiss: () => { S.overlaySeen = S.game.darts.length; render(); },

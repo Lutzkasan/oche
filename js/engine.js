@@ -17,6 +17,10 @@
 //                                  Meldet canStop vor dem ersten Dart true, beendet der Stopp eine Aufnahme
 //                                  ohne Dart (Passen in Follow the Leader, ab 0.8.1).
 //             Ein Dart darf zusätzlich call tragen (Snooker „Mit Ansage“: angesagte Farbe, ab 0.9.0).
+//             Ein Single auf 1–20 darf r tragen: 'i' kleines (inneres) Single, 'o' großes (äußeres), ab 0.14.0.
+//             Die App setzt r nur, wenn rings(cfg) der Regel true liefert. Sonst fehlt r, beide Ringe sind ein Feld.
+//             turnEnd darf { draw: true } liefern: Das Leg endet ohne Sieger (Tic-Tac-Toe „Unentschieden“, ab 0.14.0).
+//                                  Niemand bekommt das Leg, das nächste Leg beginnt wie nach einem Sieg.
 //             stops(cfg)           false = in dieser Einstellung gibt es kein Aufhören, die App blendet „Fertig“ aus
 //             minPlayers, maxPlayers   Spielerzahl, die das Setup zum Start verlangt
 //             draw(cfg, n, rnd)    Werte, die jedes Leg neu bekommt (Killer-Zahlen, TTT-Raster, Zielfolgen).
@@ -41,6 +45,7 @@
 //   2 (0.10.0): Anwurf im Satzmodus wechselt je Satz, innerhalb des Satzes je Leg (bis rv 1 je Leg über das ganze
 //              Match). Cut-Throat-Cricket: Wer alles zu hat und durch fremde Würfe die wenigsten Punkte bekommt,
 //              gewinnt sofort (bis rv 1 erst mit dem eigenen nächsten Treffer).
+import { tr } from './i18n.js';
 import { x01 } from './rules/x01.js';
 import { cricket, mickey, shove } from './rules/cricket.js';
 import { atc, dbl, chase } from './rules/atc.js';
@@ -191,6 +196,7 @@ function closeTurn(st, p, info) {
   const t = st.turn;
   const end = (st.rule.turnEnd && st.rule.turnEnd(st.leg, p, st.cfg, t)) || {};
   const winner = info.won ? p : end.winner ?? null;
+  const draw = winner === null && Boolean(end.draw);
   t.bust = info.bust;
   t.won = winner === p;
   t.points = info.bust ? 0 : t.infos.reduce((a, i) => a + i.pts, 0);
@@ -198,19 +204,21 @@ function closeTurn(st, p, info) {
   st.turns.push(t);
   st.round[p]++;
   st.sideTurns[p]++;
-  st.lastEvent = { type: winner !== null ? 'leg' : info.bust ? 'bust' : end.event || 'turn', turn: t, p: winner ?? p };
+  st.lastEvent = { type: winner !== null || draw ? 'leg' : info.bust ? 'bust' : end.event || 'turn', turn: t, p: winner ?? p };
 
   if (winner !== null) return legWon(st, winner);
+  if (draw) { st.lastEvent.draw = true; return legWon(st, null); }
   st.current = end.again && (!st.rule.active || st.rule.active(st.leg, p)) ? p : nextPlayer(st, p);
   st.turn = newTurn(st);
 }
 
+// p = null: Leg ohne Sieger (Unentschieden). Es zählt für niemanden, der Anwurf wechselt wie sonst.
 function legWon(st, p) {
   const scores = Array.from({ length: st.n }, (_, q) => st.rule.score(st.leg, q));
   st.legResults.push({ winner: p, legNo: st.legNo, setNo: st.setNo, starter: st.legStarter, darts: [...st.legDarts], scores, cfg: st.cfg });
-  st.legs[p]++;
+  if (p !== null) st.legs[p]++;
   let newSet = false;
-  if (st.legs[p] >= st.cfg.legs) {
+  if (p !== null && st.legs[p] >= st.cfg.legs) {
     st.sets[p]++;
     if (st.sets[p] >= st.cfg.sets) {
       st.finished = true;
@@ -247,5 +255,6 @@ export const matchLine = (st, p) => st.rule.line(st, p);
 export function dartLabel(d) {
   if (d.s === 0) return '–';
   if (d.s === 25) return d.m === 2 ? 'BULL' : '25';
+  if (d.m === 1 && d.r) return d.s + ' ' + (d.r === 'i' ? tr('klein') : tr('groß'));
   return (d.m === 3 ? 'T' : d.m === 2 ? 'D' : '') + d.s;
 }
