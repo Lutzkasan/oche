@@ -352,6 +352,8 @@ const PLANS = {
   snooker: (st) => snookerPlan(st),
   highlow: (st) => ({ aim: highlowAim(st) }),
   knockout: () => ({ aim: T(20) }),
+  engcricket: (st) => ({ aim: st.current === st.leg.bat ? T(20) : BULL }),
+  football: (st) => ({ aim: st.leg.ball[st.current] ? Dd(20) : BULL }),
   countup: () => ({ aim: T(20) }),
   shanghai: (st) => ({ aim: tripleAim(shanghaiTarget(st.leg.rounds[st.current] + 1)) }),
   baseball: (st) => ({ aim: tripleAim(baseballTarget(st.leg.rounds[st.current] + 1, st.cfg)) }),

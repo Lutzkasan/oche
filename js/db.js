@@ -35,7 +35,9 @@ const DB_VERSION = 1;
 // 14 = Single mit Ring (Dart r: 'i' klein, 'o' groß), Tic-Tac-Toe mit config.cells (feste und ausgeloste Felder,
 //     config.beds) und config.full 'draw' (Leg ohne Sieger), Follow the Leader mit config.ring. Eine App mit
 //     Schema 13 würde Ringe übergehen und Tic-Tac-Toe mit Feldern als Zahlen-Raster nachspielen, also mit anderem Sieger.
-export const SCHEMA = 14;
+// 15 = Modi engcricket und football, Zweierteams in allen Spielen. Eine App mit Schema 14 kennt die neuen Modi nicht und
+//     ließe im Team nach einer Zusatzrunde (Snooker-Break, Follow the Leader) den Partner statt des Werfers weiterspielen.
+export const SCHEMA = 15;
 
 // Löschen hinterlässt einen Lösch-Vermerk statt den Eintrag zu entfernen. Grund: Der Import führt nach ID
 // zusammen. Ein spurlos gelöschter Eintrag käme mit jeder älteren Sicherung zurück. Der Vermerk trägt ein

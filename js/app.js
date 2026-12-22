@@ -13,7 +13,7 @@ import {
   dialog, toast, flash, clearFlash, seg, stepper, isBot, nameHtml, botIcon, sides, sideOf, sideIds, sideCount, isWinner,
 } from './ui.js';
 
-export const APP_VERSION = '0.14.0';
+export const APP_VERSION = '0.15.0';
 export const BUILD = 'dev'; // setzt tools/build.mjs beim Deploy
 const BACKUP_DAYS = 7;
 // Alles, was die App außerhalb von IndexedDB ablegt. Zurücksetzen löscht genau diese Schlüssel.
@@ -250,11 +250,12 @@ function viewSetup() {
   if (!MODES[s.mode]) s.mode = 'x01';
   s.players = s.players.filter((id) => S.players.some((p) => p.id === id && !p.archived));
   const ui = MODES[s.mode], rule = RULES[s.mode];
-  const minP = rule.minPlayers || 1, maxP = rule.maxPlayers || Infinity;
   const n = s.players.length;
   const team = teamsOn(s);
+  // Die Regel zählt Seiten, im Team sind das je zwei Spieler. Unter zwei Teams geht es nicht (Meldung unten).
+  const minP = team ? 1 : rule.minPlayers || 1, maxP = (rule.maxPlayers || Infinity) * (team ? 2 : 1);
   const why = (n && n < minP ? tr('{x} braucht mindestens {n} Spieler.', { x: ui.label, n: minP }) : n > maxP ? tr('{x} geht mit höchstens {n} Spielern.', { x: ui.label, n: maxP }) : '')
-    || (team && n && (n < 4 || n % 2) ? tr('Zweierteams brauchen eine gerade Zahl Spieler, mindestens 4.') : '')
+    || (team && n && (n < 4 || n % 2) ? tr('Zweierteams brauchen eine gerade Zahl Spieler, mindestens 4. Sonst stell „Spielweise“ auf Einzeln.') : '')
     || ui.setupCheck?.(s) || '';
   return `${topbar(tr('Neues Spiel'))}<main class="page setup">
     <section class="card modes"><label>${tr('Spiel')}</label>${modeGrid(s.mode)}</section>
@@ -276,12 +277,12 @@ function viewSetup() {
 }
 
 // ---------- Teams (ab 0.12.0) ----------
-// Zweierteams in X01 und Cricket (Entscheidungen des Nutzers vom 24./25.11.2026). Seite = Position modulo Seitenzahl:
+// Zweierteams, ab 0.15.0 in allen Spielen (Entscheidungen des Nutzers vom 24./25.11. und 22.12.2026). Seite = Position modulo Seitenzahl:
 // Auswahl [A1, B1, A2, B2] ergibt team [0, 1, 0, 1], geworfen wird in der Reihenfolge der Auswahl.
 const teamsOn = (s) => Boolean(MODES[s.mode]?.teams) && Number(s.teams) === 1;
 const teamOf = (n) => Array.from({ length: n }, (_, i) => i % (n / 2));
 function teamPreview(ids) {
-  if (ids.length < 4 || ids.length % 2) return '<p class="muted small">' + tr('Wähle die Spieler in Wurfreihenfolge: 1. und 3. bilden ein Team, 2. und 4. das andere.') + '</p>';
+  if (ids.length < 4 || ids.length % 2) return '<p class="muted small">' + tr('Wähle die Spieler in Wurfreihenfolge: Bei vier Spielern bilden der 1. und 3. ein Team, der 2. und 4. das andere.') + '</p>';
   const t = teamOf(ids.length), k = ids.length / 2;
   return `<div class="team-preview">${Array.from({ length: k }, (_, side) => `<span>${tr('Team {n}', { n: side + 1 })}: ${ids.filter((_, i) => t[i] === side).map((id) => nameHtml(player(id))).join(' & ')}</span>`).join('')}</div>`;
 }
@@ -617,7 +618,7 @@ function announce() {
 }
 function announceFlash(fl) {
   const ev = S.st.lastEvent, de = S.st.dartEvent;
-  const name = (p) => pname(p);
+  const name = (p) => (p == null ? '' : pname(p)); // die Texte unten entstehen alle, auch ohne betroffene Seite
   if (ev?.type === 'tiebreak') return fl(tr('STECHEN'), 'ton');
   if (de) {
     const msg = {
@@ -635,12 +636,17 @@ function announceFlash(fl) {
       capture: [tr('EROBERT'), 'max msg'],
       recapture: [tr('ZURÜCKEROBERT'), 'max msg'],
       void: [tr('ZÄHLT NICHT'), 'bust msg'],
+      wicket: [(de.info.taken || de.info.lost) === 2 ? '2 WICKETS' : 'WICKET', de.info.lost ? 'bust msg' : 'max msg'],
+      innings: [tr('ALLE WICKETS WEG'), 'max msg'],
+      ball: [tr('AM BALL'), 'ton msg'],
+      goal: [tr('TOR'), 'max'],
       foul: [`FOUL +${de.info.foul}${de.info.foulTo >= 0 ? ' ' + name(de.info.foulTo) : ''}`, 'bust msg'],
     }[de.type];
     if (msg && !(de.type === 'match' && ev)) return fl(...msg);
   }
   if (!ev) return;
   if (ev.type === 'bust') return fl('BUST', 'bust');
+  if (ev.type === 'runs') return ev.turn.runs ? fl(`+${trn(ev.turn.runs, '1 Run', '{n} Runs')}`, ev.turn.runs >= 60 ? 'max msg' : 'ton msg') : fl(tr('KEINE RUNS'), 'bust msg');
   if (ev.type === 'strike') return fl(tr('STRICH'), 'bust msg');
   if (ev.type === 'life') return fl(tr('−1 LEBEN'), 'bust msg');
   if (ev.type === 'lifeback') return fl(tr('+1 LEBEN'), 'max msg');
@@ -699,7 +705,8 @@ function startGame(mode, config, playerIds) {
   if (levels.some((v) => v != null)) config.botLevels = levels;
   // Erst die modusspezifische Vorbereitung, dann seed und Zufallswerte des ersten Legs (engine.js, draw)
   const prepare = MODES[mode].prepare;
-  const cfg = prepareConfig(mode, prepare ? prepare(config, playerIds.length) : config, playerIds.length);
+  const n = sideCount({ config, playerIds }); // Zufallswerte je Seite (Killer-Zahlen), nicht je Spieler
+  const cfg = prepareConfig(mode, prepare ? prepare(config, n) : config, n);
   const g = { id: uid(), mode, config: cfg, playerIds, darts: [], status: 'active', winnerId: null, createdAt: now, updatedAt: now, finishedAt: null };
   S.games.push(g);
   persist('games', g);
@@ -1004,10 +1011,11 @@ const A = {
   },
   // Blind Killer: Der Werfer sieht seine verdeckte Zahl, die anderen schauen weg.
   peek: async () => {
-    const p = S.st.current;
-    const r = await dialog({ title: tr('Nur {x} schaut', { x: pname(p) }), text: tr('Die anderen schauen kurz weg.'), buttons: [{ label: tr('Abbrechen'), value: 'x' }, { label: tr('Zahl zeigen'), value: 'ok', primary: true }] });
+    // Im Team gehört die Zahl beiden. Gefragt wird, wer gerade wirft, der Partner kann sie in seiner Runde ansehen.
+    const p = S.st.current, name = throwerName(S.st);
+    const r = await dialog({ title: tr('Nur {x} schaut', { x: name }), text: tr('Die anderen schauen kurz weg.'), buttons: [{ label: tr('Abbrechen'), value: 'x' }, { label: tr('Zahl zeigen'), value: 'ok', primary: true }] });
     if (r.btn !== 'ok') return;
-    dialog({ title: tr('{x}, deine Zahl', { x: pname(p) }), html: `<p class="peek-num" style="--pc:${pcolor(p)}">${S.st.cfg.numbers[p]}</p>`, buttons: [{ label: tr('Verdecken'), value: 'ok', primary: true }] });
+    dialog({ title: tr('{x}, deine Zahl', { x: name }), html: `<p class="peek-num" style="--pc:${pcolor(p)}">${S.st.cfg.numbers[p]}</p>`, buttons: [{ label: tr('Verdecken'), value: 'ok', primary: true }] });
   },
   // Zurück nimmt den letzten Eintrag eines Menschen zurück und mit ihm die Bot-Darts danach (ab 0.11.0).
   // Nach dem Entfernen ist der Werfer des entfernten Eintrags wieder am Zug, daran erkennt die Schleife ihn.

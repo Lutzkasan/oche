@@ -175,7 +175,7 @@ export const roundTrack = (st, p, labels, ok = (t) => t?.infos.some((x) => x.hit
 };
 // Zielleiste für Spiele mit Position (Around the Clock, Chase the Dragon, Nine Lives)
 export const posTrack = (labels, pos) => `<div class="track" style="--cnt:${labels.length}">${labels.map((t, i) => `<i class="${i < pos ? 'on' : i === pos ? 'cur' : ''}">${t}</i>`).join('')}</div>`;
-export const pips = (total, on) => `<div class="lives" aria-label="${trn(on, '1 Leben', '{n} Leben')}">${Array.from({ length: total }, (_, i) => `<i class="${i < on ? 'on' : ''}"></i>`).join('')}</div>`;
+export const pips = (total, on, label = trn(on, '1 Leben', '{n} Leben')) => `<div class="lives" aria-label="${label}">${Array.from({ length: total }, (_, i) => `<i class="${i < on ? 'on' : ''}"></i>`).join('')}</div>`;
 export const tiebreakNote = (st, p) => {
   const c = st.leg.contenders;
   return c ? (c.includes(p) ? `<div class="p-note">${tr('Im Stechen')}</div>` : '') : '';

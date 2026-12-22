@@ -19,14 +19,38 @@ const TERMS_DE = {
   Marks: 'Treffer, die ein Feld schließen. Single bringt 1 Mark, Double 2, Triple 3.',
   MPR: 'Marks pro Runde: Schnitt deiner Marks je Runde.',
   Stechen: 'Entscheidung bei Gleichstand. Nur die Punktgleichen werfen weiter, bis einer vorn liegt.',
-  Inning: 'Beim Baseball eine Runde. Jedes Inning hat seine eigene Zielzahl.',
-  Runs: 'Punkte beim Baseball. Single 1, Double 2, Triple 3.',
+  Inning: 'Ein Spielabschnitt. Beim Baseball ist es eine Runde mit eigener Zielzahl. Beim English Cricket dauert es, bis alle Wickets des Batters weg sind.',
+  Runs: 'Die Punkte beim Baseball (Single 1, Double 2, Triple 3) und beim English Cricket (alles über 40 in einer Runde).',
+  Wicket: 'Das Leben des Batters beim English Cricket. 25 nimmt eins, Bull zwei.',
+  Batter: 'Beim English Cricket die Seite, die schlägt. Nur sie sammelt Runs.',
+  Bowler: 'Beim English Cricket die Seite, die auf 25 und Bull wirft und Wickets nimmt.',
   Stopper: 'Beim Scram der Spieler, der Zahlen schließt. Er punktet nicht.',
   Scorer: 'Beim Scram der Spieler, der auf offenen Zahlen Punkte sammelt.',
   Break: 'Beim Snooker die Punkte, die du hintereinander ohne Fehlwurf sammelst.',
   Foul: 'Beim Snooker ein Regelverstoß. Der Nächste bekommt Strafpunkte, dein Break endet.',
   Ansage: 'Beim Snooker tippst du vor dem Wurf auf die Farbe, die du treffen willst.',
   Vorwahl: 'Das Tastenfeld wählt Double bzw. Triple schon vor, weil in diesem Spiel nur dieser Ring zählt. Hast du ein Single getroffen, tippe die Taste weg und dann die Zahl. Die Vorwahl kommt mit jedem Dart wieder. 25 und Bull haben eigene Tasten.',
+};
+
+// Zweierteams gibt es in jedem Spiel. Der Text steht einmal, Besonderheiten eines Spiels in TEAM_NOTES.
+const TEAMS_DE = 'Einzeln: Jeder spielt für sich. Zweierteams: Je zwei Spieler teilen sich einen Stand und werfen abwechselnd. Die Reihenfolge der Auswahl ist die Wurfreihenfolge: Bei vier Spielern bilden der 1. und 3. ein Team, der 2. und 4. das andere, geworfen wird 1, 2, 3, 4. In der Statistik zählen deine eigenen Darts, der Sieg zählt für beide im Team.';
+const TWO_DE = 'Für dieses Spiel brauchst du genau zwei Teams, also vier Spieler.';
+const LAST_DE = 'Leben hat das Team gemeinsam.';
+const ATTEMPT_DE = 'Einen Versuch spielt ihr zusammen: Nach drei Darts wirft der Partner auf den gleichen Rest weiter. Die Checkout-Quote in der Statistik zählt deshalb nur Einzelspiele.';
+const TEAM_NOTES_DE = {
+  killer: `Jedes Team hat eine Zahl. ${LAST_DE} Wird einer Killer, ist es auch der Partner.`,
+  blindkiller: `Jedes Team hat eine geheime Zahl. ${LAST_DE} Beide Partner dürfen sie ansehen.`,
+  knockout: LAST_DE,
+  highlow: LAST_DE,
+  follow: `${LAST_DE} Eine Extra-Runde wirft derselbe Spieler.`,
+  scram: `${TWO_DE} Beide Partner haben dieselbe Rolle.`,
+  ttt: TWO_DE,
+  engcricket: `${TWO_DE} Beide Partner haben dieselbe Rolle. Nimmt ein Bowler das letzte Wicket, schlägt danach sein Partner zuerst.`,
+  hare: 'Zwei bis vier Teams. Ein Team ist gemeinsam der Hase.',
+  snooker: 'Solange dein Break läuft, wirfst du weiter. Danach ist das andere Team dran.',
+  c121: ATTEMPT_DE,
+  gallery: ATTEMPT_DE,
+  jdc: 'Ihr spielt die Übung gemeinsam. Die Stufe zeigt die App nur im Einzelspiel.',
 };
 
 const HELP_DE = {
@@ -38,7 +62,6 @@ const HELP_DE = {
     opts: {
       start: 'Mit wie vielen Punkten jeder startet.',
       in: 'Single In: Jeder Dart zählt sofort. Double In: Deine Darts zählen erst ab dem ersten Doppel. Master In: Doppel oder Triple öffnet.',
-      teams: 'Einzeln: Jeder spielt für sich. Zweierteams: Je zwei Spieler teilen sich einen Punktestand und werfen abwechselnd. Die Reihenfolge der Auswahl ist die Wurfreihenfolge: Bei vier Spielern bilden der 1. und 3. ein Team, der 2. und 4. das andere, geworfen wird 1, 2, 3, 4. In der Statistik zählen deine eigenen Darts, der Sieg zählt für beide im Team.',
       out: 'Single Out: Jeder Dart darf beenden. Double Out: Der letzte Dart muss ein Doppel sein. Master Out: Doppel oder Triple.',
     },
     example: 'Du hast noch 40 bei Double Out. D20 gewinnt das Leg. 20 und dann D10 auch. Triffst du 20 und 19, bleibt 1: Bust, du stehst wieder bei 40.',
@@ -50,7 +73,6 @@ const HELP_DE = {
     win: 'Wer alle Felder zu hat und mindestens so viele Punkte wie jeder Gegner, gewinnt das Leg.',
     opts: {
       variant: 'Standard: Überzählige Treffer zählen für dich, die höchste Punktzahl gewinnt. Cut-Throat: Überzählige Treffer geben jedem Gegner mit offenem Feld Punkte. Dann gewinnt die niedrigste Punktzahl.',
-      teams: 'Einzeln: Jeder spielt für sich. Zweierteams: Je zwei Spieler teilen sich einen Punktestand und werfen abwechselnd. Die Reihenfolge der Auswahl ist die Wurfreihenfolge: Bei vier Spielern bilden der 1. und 3. ein Team, der 2. und 4. das andere, geworfen wird 1, 2, 3, 4. In der Statistik zählen deine eigenen Darts, der Sieg zählt für beide im Team.',
       crNums: '15–20 + Bull: die üblichen Felder. Zufall: Jedes Leg bekommt sechs ausgeloste Zahlen aus 1 bis 20, Bull kommt immer dazu (so spielen es DARTSLIVE-Automaten als „Random Cricket"). Sonst gelten alle Regeln wie oben. Kombinierbar mit Cut-Throat.',
     },
     example: 'Deine 20 ist zu, die deines Gegners nicht. Du triffst T20: 60 Punkte für dich. Bei Cut-Throat bekommt er die 60.',
@@ -290,6 +312,30 @@ const HELP_DE = {
     },
     example: '15 Rote mit Ansage: Du triffst 7 (Rot, 1 Punkt), sagst Rosa an und triffst 20 (6 Punkte). Dann triffst du 3 (Rot). Nach drei Darts geht dein Break in der nächsten Runde weiter. Sagst du Blau an und triffst 18 (Braun), ist das ein Foul: Der Nächste bekommt 5.',
   },
+  engcricket: {
+    goal: 'Hol am Schlag mehr Runs als die andere Seite und wirf als Bowler ihre Wickets schnell ab.',
+    turn: 'Eine Seite ist Batter, die andere Bowler. Der Batter wirft zuerst, danach geht es mit je drei Darts abwechselnd weiter. Der Batter wirft auf hohe Punkte, der Bowler auf 25 und Bull. Wer das Leg anwirft, schlägt zuerst.',
+    score: 'Batter: Von der Summe deiner drei Darts zählt nur, was über 40 liegt, als Runs. 60 bringt 20 Runs, 40 oder weniger bringt nichts. Bowler: 25 nimmt ein Wicket, Bull zwei. Alles andere zählt nicht. Ist das letzte Wicket weg, endet das Innings sofort, auch mitten in der Runde. Dann tauscht ihr die Rollen. Genau zwei Spieler oder zwei Teams.',
+    win: 'Nach allen Innings gewinnt die höhere Summe. Liegt der Batter im letzten Innings vorn, gewinnt er sofort. Bei gleich vielen Runs endet das Leg unentschieden und zählt für niemanden.',
+    opts: {
+      ecWickets: 'Wie viele Wickets der Bowler nehmen muss. Die meisten Quellen nennen 10, darts501 nennt 11.',
+      ecInnings: '1: Jede Seite schlägt einmal. 2: Jede Seite schlägt zweimal, immer abwechselnd, das Spiel dauert etwa doppelt so lang.',
+      ecRuns: 'Nur über 40: wie oben. Jeder Punkt: Alle Punkte des Batters zählen als Runs.',
+      ecBull: 'Zählt Punkte: 25 und Bull bringen dem Batter 25 und 50 Punkte. Kostet Wickets (darts501): Trifft der Batter 25, verliert er selbst ein Wicket, beim Bull zwei. Punkte gibt es dafür nicht.',
+    },
+    example: 'Du bist Batter und wirfst T20, 20 und 5. Das sind 85 Punkte, also 45 Runs. Dein Gegner wirft 25, Bull und 3: Du hast drei Wickets weniger.',
+  },
+  football: {
+    goal: 'Hol dir mit dem Bull den Ball und schieß dann Tore auf die Doppel.',
+    turn: 'Drei Darts pro Runde. Triff zuerst das Bull, dann bist du am Ball. Hast du in dieser Runde noch Darts, wirfst du damit schon auf Tore.',
+    score: 'Am Ball ist jedes Doppel ein Tor, auch dasselbe mehrmals. Bull zählt als Doppel. Das Bull, das dir den Ball bringt, ist noch kein Tor. Den Ball behältst du bis zum Ende des Legs, jeder Spieler hat seinen eigenen. Sobald du am Ball bist, steht die Vorwahl auf Double.',
+    win: 'Wer zuerst die eingestellte Zahl Tore hat, gewinnt das Leg. Allein spielst du auf möglichst wenige Darts.',
+    opts: {
+      fbGoals: 'Wie viele Tore zum Sieg nötig sind. Die Quellen nennen 10, mit 5 geht es schneller.',
+      fbKick: 'Nur Bull: Nur die 50 bringt dir den Ball. Bull oder 2 × 25: Auch zwei Treffer auf die 25 reichen, sie dürfen in verschiedenen Runden fallen.',
+    },
+    example: 'Du triffst Bull und bist am Ball. Mit dem zweiten Dart triffst du D20: 1:0. Der dritte landet in der 5 und zählt nicht.',
+  },
   countup: {
     goal: 'Wirf in acht Runden so viele Punkte wie möglich.',
     turn: 'Drei Darts je Runde, jedes Feld zählt seinen Wert. Double doppelt, Triple dreifach, 25 zählt 25, Bull 50.',
@@ -374,6 +420,8 @@ const HELP_DE = {
     example: 'Auf die 12 triffst du 12, D12 und T12: 72 Punkte plus 100 für den Shanghai.',
   },
 };
+
+for (const [m, h] of Object.entries(HELP_DE)) h.opts.teams = [TEAMS_DE, TEAM_NOTES_DE[m]].filter(Boolean).join(' ');
 
 export const TERMS = LANG === 'en' ? TERMS_EN : TERMS_DE;
 export const HELP = LANG === 'en' ? HELP_EN : HELP_DE;

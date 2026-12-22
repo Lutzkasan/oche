@@ -1124,7 +1124,7 @@ ok('Spielerzahl je Modus', () => {
 
 ok('Sicherung: unbekannter Modus oder neueres Schema wird abgelehnt', async () => {
   const base = { app: 'oche', players: [], games: [] };
-  assert.equal(SCHEMA, 14);
+  assert.equal(SCHEMA, 15);
   await assert.rejects(importAll({ ...base, schema: 99 }), /neueren App-Version/);
   await assert.rejects(importAll({ ...base, schema: SCHEMA, games: [{ id: 'g', mode: 'darts9000' }] }), /darts9000/);
 });
@@ -1834,7 +1834,7 @@ ok('Bot: X01-Taktik – Checkout nach Tabelle, Double In, kein Wurf ins Aus', ()
   assert.equal(bot.botAim(in2, 100).aim.m, 2);
 });
 
-ok('Bot: spielt jeden der 31 Modi bis zum Ende, ohne abgewiesenen Eintrag', () => {
+ok('Bot: spielt jeden der 33 Modi bis zum Ende, ohne abgewiesenen Eintrag', () => {
   for (const mode of Object.keys(RULES)) {
     const min = RULES[mode].minPlayers || 1, max = RULES[mode].maxPlayers || 4;
     const n = Math.max(min, Math.min(2, max));
@@ -1981,6 +1981,143 @@ ok('Englisch: Modi, Untertitel und Optionen erscheinen englisch', () => {
   assert.deepEqual(german, []);
   assert.match(r.help, /Bring your score/);
   assert.equal(r.term, 'Round');
+});
+
+// ---------- 0.15.0: English Cricket, Football, Teams in allen Spielen ----------
+const EC = (o = {}) => ({ ...RULES.engcricket.defaults, ...o });
+const FB = (o = {}) => ({ ...RULES.football.defaults, ...o });
+const teamOfN = (n) => Array.from({ length: n }, (_, i) => i % (n / 2));
+
+ok('English Cricket: Runs über 40, Wickets, Innings endet sofort, neuer Batter wirft zuerst', () => {
+  let st = replay(game('engcricket', EC(), 2, 'T20 20 5  25 BULL 3  20 20 -  BULL 20 BULL'));
+  assert.deepEqual(st.leg.runs, [45, 0]); assert.equal(st.leg.wickets, 7); assert.equal(st.leg.bat, 0);
+  st = replay(game('engcricket', EC(), 2, 'T20 20 5  BULL BULL BULL  T20 T20 T20  BULL BULL'));
+  assert.deepEqual(st.leg.runs, [185, 0]); // 180 bringt 140
+  assert.equal(st.leg.bat, 1); assert.equal(st.leg.inn, 2); assert.equal(st.leg.wickets, 0);
+  assert.equal(st.current, 1); assert.equal(st.turn.darts.length, 0); // die Runde endete mit dem zweiten Dart
+  assert.equal(st.lastEvent.type, 'innings');
+  // Bull auf das letzte Wicket nimmt nur noch eins
+  const last = replay(game('engcricket', EC(), 2, '- - -  BULL BULL BULL  - - -  BULL 25 BULL'));
+  assert.equal(last.darts.at(-1).taken, 1); assert.equal(last.leg.inn, 2);
+});
+
+ok('English Cricket: Batter gewinnt im letzten Innings sofort, sonst die höhere Summe, Gleichstand unentschieden', () => {
+  const inn = (bat) => `${bat}  BULL BULL BULL  - - -  BULL BULL`; // erstes Innings: Spieler 0 schlägt
+  let st = replay(game('engcricket', EC(), 2, `${inn('T20 - -')}  T20 1`));
+  assert.equal(st.finished, true); assert.equal(st.winner, 1); // 61 − 40 = 21 > 20
+  assert.deepEqual(st.legResults[0].scores, [20, 21]);
+  st = replay(game('engcricket', EC(), 2, `${inn('T20 - -')}  50x`.replace('50x', '- - -') + '  BULL BULL BULL  - - -  BULL BULL'));
+  assert.equal(st.winner, 0); assert.deepEqual(st.legResults[0].scores, [20, 0]);
+  st = replay(game('engcricket', EC(), 2, `${inn('T20 - -')}  T20 - -  BULL BULL BULL  - - -  BULL BULL`));
+  assert.equal(st.finished, false); assert.equal(st.legResults[0].winner, null); assert.deepEqual(st.legs, [0, 0]);
+  assert.equal(st.leg.bat, 1); // nächstes Leg: Der andere schlägt zuerst
+});
+
+ok('English Cricket: zwei Innings, 11 Wickets, jeder Punkt, Bull kostet den Batter Wickets', () => {
+  const out = 'BULL BULL BULL  - - -  BULL BULL';
+  let st = replay(game('engcricket', EC({ innings: 2 }), 2, `- - -  ${out}  T20 - -  ${out}`));
+  assert.equal(st.leg.inn, 3); assert.equal(st.leg.bat, 0); assert.equal(st.finished, false);
+  // Spieler 1 führt vor seinem letzten Innings: gewonnen, ohne noch einmal zu schlagen
+  st = replay(game('engcricket', EC({ innings: 2 }), 2, `- - -  ${out}  T20 - -  ${out}  - - -  ${out}`));
+  assert.equal(st.finished, true); assert.equal(st.winner, 1);
+  st = replay(game('engcricket', EC({ wickets: 11 }), 2, `- - -  ${out}`));
+  assert.equal(st.leg.inn, 1); assert.equal(st.leg.wickets, 10);
+  st = replay(game('engcricket', EC({ runs: 'all' }), 2, '20 1 -'));
+  assert.equal(st.leg.runs[0], 21);
+  st = replay(game('engcricket', EC(), 2, 'BULL 25 -'));
+  assert.equal(st.leg.runs[0], 35); assert.equal(st.leg.wickets, 0);
+  st = replay(game('engcricket', EC({ batBull: 'wicket' }), 2, 'BULL 25 T20'));
+  assert.equal(st.leg.runs[0], 20); assert.equal(st.leg.wickets, 3);
+  // Der Batter nimmt sich selbst das letzte Wicket: Der andere schlägt als Nächster
+  st = replay(game('engcricket', EC({ batBull: 'wicket' }), 2, '- - -  BULL BULL BULL  - - -  25 25 25  T20 25'));
+  assert.equal(st.leg.inn, 2); assert.equal(st.current, 1); assert.deepEqual(st.leg.runs, [20, 0]);
+});
+
+ok('Football: erst Bull, dann ist jedes Doppel ein Tor, zuerst 10 gewinnt', () => {
+  let st = replay(game('football', FB(), 2, 'D20 25 25  BULL D20 D20  - BULL -  BULL 20 T20'));
+  assert.deepEqual(st.leg.ball, [true, true]); assert.deepEqual(st.leg.goals, [0, 3]);
+  st = replay(game('football', FB(), 1, 'BULL D1 D1  D1 D1 D1  D1 D1 D1  D1 BULL'));
+  assert.equal(st.finished, true); assert.equal(st.leg.goals[0], 10); assert.equal(st.darts.length, 11);
+  st = replay(game('football', FB({ goals: 5 }), 1, 'BULL D1 D1  D1 D1 D1'));
+  assert.equal(st.finished, true);
+  st = replay(game('football', FB({ kick: 'outer' }), 1, '25 - -  - 25 D5'));
+  assert.equal(st.leg.ball[0], true); assert.equal(st.leg.goals[0], 1);
+});
+
+ok('Statistik: English Cricket und Football', () => {
+  const e = done(game('engcricket', EC(), 2, 'T20 20 5  BULL BULL BULL  T20 T20 T20  BULL BULL  T20 T20 T20  - - -  - - -'));
+  const a = playerStats('p0', [e]).engcricket, b = playerStats('p1', [e]).engcricket;
+  assert.equal(a.runs, 185); assert.equal(a.batTurns, 2); assert.equal(a.runsPerTurn, 92.5); assert.equal(a.bestTurn, 140);
+  assert.equal(b.taken, 10); assert.equal(b.bowlDarts, 5); assert.equal(b.dartsPerWicket, 0.5); assert.equal(a.taken, 0);
+  const f = playerStats('p0', [done(game('football', FB({ goals: 5 }), 2, '- BULL D1  - - -  D1 - D1  - - -  D1 D1'))]).football;
+  assert.equal(f.goals, 5); assert.equal(f.shots, 6); assert.equal(f.toBall, 2); assert.equal(f.ballLegs, 1);
+  assert.equal(f.avgToBall, 2); assert.equal(f.bestLeg, 8); assert.equal(f.won, 1);
+});
+
+ok('Teams: jeder Modus bietet sie an und beschreibt sie in der Hilfe', () => {
+  for (const [m, u] of Object.entries(M11)) {
+    assert.equal(u.teams, true, m); assert.equal(u.opts.filter(([k]) => k === 'teams').length, 1, m);
+    assert.ok(HELP_DE[m].opts.teams && HELP_EN[m].opts.teams, m);
+  }
+});
+
+ok('Teams: in jedem Modus spielen vier Bots bis zum Ende, alle vier werfen, Partner wechseln ab', () => {
+  for (const mode of Object.keys(RULES)) {
+    const levels = [75, 65, 80, 70], rnd = rng(21), n = 2;
+    let cfg = { ...M11[mode].config(SD11()), legs: 4, sets: 1 };
+    if (M11[mode].prepare) cfg = M11[mode].prepare(cfg, n);
+    cfg = { ...prepareConfig(mode, cfg, n, 99), botLevels: levels, team: teamOfN(4) };
+    const g = { mode, config: cfg, playerIds: ['p0', 'p1', 'p2', 'p3'], darts: [], id: 'tb-' + mode, status: 'finished', startedAt: 1, finishedAt: 2 };
+    let st = replay(g);
+    S11.game = g; S11.players = g.playerIds.map((id) => ({ id, name: id, color: '#fff' }));
+    while (!st.finished && g.darts.length < 9000) {
+      if (g.darts.length % 40 === 0) { S11.st = st; assert.ok(M11[mode].board(st).length > 50, mode); M11[mode].bar?.(st); }
+      const e = bot.botEntry(st, levels[st.who], { rnd, canStop: canStop(st) });
+      if (!e.stop && M11[mode].entry) { S11.call = e.call ?? null; M11[mode].entry(st, e.s, e.m); }
+      g.darts.push({ ...e, t: 0 });
+      st = replay(g);
+    }
+    assert.equal(st.finished, true, `${mode}: endet`); assert.equal(st.n, 2);
+    assert.equal(new Set(st.turns.map((t) => t.who)).size, 4, `${mode}: alle vier werfen`);
+    // Nach jeder Runde einer Seite ist der Partner dran, außer jemand hat eine Zusatzrunde (Snooker, Follow the Leader)
+    if (!['snooker', 'follow'].includes(mode)) for (const p of [0, 1]) {
+      const w = st.turns.filter((t) => t.p === p).map((t) => t.who);
+      for (let i = 1; i < w.length; i++) assert.notEqual(w[i], w[i - 1], `${mode}: Partner wechseln`);
+    }
+    if (M11[mode].overlaySub) assert.equal(typeof M11[mode].overlaySub(st, st.lastEvent), 'string', mode);
+    const all = g.playerIds.map((id) => playerStats(id, [g])[mode]);
+    assert.equal(all.reduce((m, s) => m + s.darts, 0), st.darts.length, `${mode}: Darts verteilt`);
+    assert.equal(all.filter((s) => s.won === 1).length, 2, `${mode}: Sieg für beide`);
+    for (const s of all) { assert.ok(s.bestScore == null, `${mode}: Endstand zählt im Team nicht`); assert.ok(s.bestLeg == null, `${mode}: bestes Leg`); }
+  }
+});
+
+ok('Teams: Zusatzrunde wirft derselbe, neues Innings beginnt der Partner', () => {
+  const T = (mode, cfg, darts) => replay(teamGame(mode, cfg, darts));
+  const sn = { variant: 'd501', call: false };
+  let st = T('snooker', sn, '1 20 2'); // Break läuft weiter
+  assert.equal(st.current, 0); assert.equal(st.who, 0);
+  st = T('snooker', sn, '1 20 2  - - -  1 - -'); // Fehlwurf beendet das Break, danach B1, dann A2
+  assert.deepEqual(st.turns.map((t) => t.who).slice(0, 3), [0, 0, 1]); assert.equal(st.who, 2);
+  // Bowler B2 nimmt das letzte Wicket, sein Partner B1 schlägt zuerst
+  st = T('engcricket', EC(), 'T20 - -  BULL BULL BULL  - - -  BULL BULL');
+  assert.deepEqual(st.turns.map((t) => t.who), [0, 1, 2, 3]); assert.equal(st.current, 1); assert.equal(st.who, 1);
+});
+
+ok('Teams: eine Killer-Zahl je Team, gemeinsame Leben', () => {
+  const cfg = prepareConfig('killer', M11.killer.prepare ? M11.killer.prepare(M11.killer.config(SD11()), 2) : M11.killer.config(SD11()), 2, 5);
+  const g = teamGame('killer', cfg, ''), [a, b] = replay(g).cfg.numbers;
+  assert.equal(replay(g).cfg.numbers.length, 2);
+  g.darts = D(`D${a} - -  - - -  D${b} - -`); // A1 macht das Team zum Killer, A2 nimmt B ein Leben
+  const st = replay(g);
+  assert.equal(st.leg.killer[0], true); assert.equal(st.leg.lives[1], st.leg.lives[0] - 1); assert.equal(st.darts.at(-1).who, 2);
+});
+
+ok('Teams: Statistik zählt Runden des Spielers, keine Leg-Werte der Seite', () => {
+  const g = done(teamGame('countup', { rounds: 8 }, Array.from({ length: 16 }, (_, i) => (i % 4 === 0 ? 'T20 T20 T20' : i % 4 === 2 ? '1 1 1' : '- - -')).join('  ')));
+  const a = playerStats('p0', [g]).countup, c = playerStats('p2', [g]).countup;
+  assert.equal(a.ppr, 180); assert.equal(c.ppr, 3); assert.equal(a.finishedLegs, 0); assert.equal(a.bestScore, null);
+  assert.equal(a.won, 1); assert.equal(c.won, 1); assert.equal(playerStats('p1', [g]).countup.won, 0);
 });
 
 await Promise.all(pending);

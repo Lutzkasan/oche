@@ -1,6 +1,6 @@
 # Oche – Dart Counter
 
-Web-App (PWA) für das Android-Tablet: X01 und Cricket sowie 29 Party- und Trainingsspiele, Spielerprofile, Statistik und Export/Import für den Gerätewechsel. Jeder Modus erklärt seine Regeln in der App (Knopf „Regeln" im Setup und im Spielmenü ☰). Läuft nach der Installation offline, im Hoch- und im Querformat (quer mit zweispaltigen Seiten).
+Web-App (PWA) für das Android-Tablet: X01 und Cricket sowie 31 Party- und Trainingsspiele, Spielerprofile, Statistik und Export/Import für den Gerätewechsel. Jeder Modus erklärt seine Regeln in der App (Knopf „Regeln" im Setup und im Spielmenü ☰). Läuft nach der Installation offline, im Hoch- und im Querformat (quer mit zweispaltigen Seiten).
 
 Eine „Runde" sind die drei Darts eines Spielers (im Turnierdarts „Aufnahme"). In den Rundenspielen wirft jeder Spieler genau eine Runde je Ziel, 121 und Shooting Gallery zählen stattdessen „Versuche".
 
@@ -56,6 +56,8 @@ Das Modusmenü gruppiert in Klassiker, Party und Training. Die vollständigen Re
 | Party | Steeples | Trefferquote, Rückschritte |
 | Party | War (ab 2 Spielern) | Ø Felder bzw. Ø Punkte je Leg, Eroberungen, Rückeroberungen |
 | Party | Scram (genau 2 Spieler) | Ø Punkte als Scorer, Ø Darts als Stopper |
+| Party | English Cricket (genau 2 Spieler) | Ø Runs je Schlagrunde, beste Schlagrunde, Darts je Wicket |
+| Party | Football | Torquote, Darts bis zum Ball, bestes Leg |
 | Party | High / Low (ab 2 Spielern) | Vorgabe geschafft, verlorene Leben |
 | Party | Snooker (15 Rote oder kurz mit 9 Roten) | Ø und beste Punkte, höchstes Break, Fouls |
 | Training | Around the Clock (aufsteigend, absteigend, zufällig) | Trefferquote, bestes Leg |
@@ -98,6 +100,8 @@ Wo sich Quellen widersprechen, ist die Abweichung eine Setup-Option. Wo keine Qu
 - High / Low (darthelp): Vorlage mit zwei Darts, danach übertreffen (High) bzw. unterbieten (Low), gleich reicht nicht, sonst Leben weg, 3 Leben. Low: Bull −50, 25 −25, daneben +25. Varianten der Quelle als Optionen: genau um 1 geschafft gibt ein Leben zurück, 180 kostet ein Leben außer gegen 177. ANNAHME: Wer das Leg anwirft, legt vor.
 - Snooker 15 Rote (darts501): Rote 1–15, Farben 16–20 und Bull als Schwarz. Rote werden eingelocht, das Break läuft über mehrere Runden (darts501, Darts Corner). Fouls nach darts501, Option „Mit Ansage“ (Farbe vor dem Dart antippen) oder „Ohne Ansage“. Snooker kurz (Tiny Monkey): Rote 1–9, Farben 10–15, Bull 8, 1 bis 15 Runden. Annahmen in `js/rules/snooker.js`.
 - Scram: 1–20 + Bull (GLD, dolfdarts, china-tungsten-dart) oder nur 1–20 (darts501 und darts-uk als „Scam", dartspiks). Jeder Treffer des Stoppers schließt die Zahl. Gleichstand: je ein Dart aufs Bull (dolfdarts). ANNAHME: Bull schlägt 25 schlägt den Rest, weil die Eingabe keinen Abstand kennt.
+- English Cricket (ab 0.15.0): Der Batter bekommt nur, was über 40 je Runde liegt, als Runs. Für den Bowler nimmt 25 ein Wicket, Bull zwei. 10 Wickets (dolfdarts, GLD, darting.com, Wikipedia, Darts Corner) oder 11 (darts501, darts-uk). Ein Innings je Seite (dolfdarts, GLD) oder zwei (darts501, darts-uk). Bull beim Schlagen zählt Punkte (dolfdarts) oder kostet Wickets (darts501, darts-uk). Variante „Jeder Punkt“ (darts501). Gleichstand ist ein Unentschieden (dolfdarts). ANNAHMEN: Wer das Leg anwirft, schlägt zuerst. Im letzten Innings gewinnt der Batter, sobald er vorn liegt. Mit „Kostet Wickets“ bringt das Bull keine Punkte.
+- Football (ab 0.15.0): Bull bringt den Ball, danach ist jedes Doppel ein Tor, zuerst 10 Tore (darts501, darts-uk, Darts Corner). Option zweimal 25 statt Bull (darts501, darts-uk). 5 Tore sind eine kürzere Fassung ohne Quelle. ANNAHME: Das Bull zum Ballgewinn ist kein Tor. „American Football“ (GLD) ist ein anderes Spiel.
 
 Weitere Details:
 - Zufallswerte (Cricket-Zufallszahlen, Around the Clock „Zufällig", Killer- und Blind-Killer-Zahlen, Tic-Tac-Toe-Raster, Halve-It „Zufall", Doppel-Training „Zufällig") werden für jedes Leg neu ausgelost. Das Spiel speichert dafür einen Startwert (`seed`), daraus entstehen die Werte jedes Legs immer gleich. Spiele vor 0.6.1 haben keinen Startwert und behalten ihre Werte für alle Legs.
@@ -122,12 +126,15 @@ Ab 0.11.0 gibt es Bots als Gegner. Unter **Spieler → Neuer Bot** legst du eine
 
 ## Teams
 
-Ab 0.12.0 spielen X01 und Cricket auf Wunsch in Zweierteams: im Setup **Spielweise → Zweierteams**. Du brauchst eine gerade Zahl Spieler, mindestens 4.
+Jedes Spiel geht auf Wunsch in Zweierteams (X01 und Cricket ab 0.12.0, alle anderen ab 0.15.0): im Setup **Spielweise → Zweierteams**. Du brauchst eine gerade Zahl Spieler, mindestens 4. Die Wahl gilt für alle Spiele, bis du sie zurückstellst.
 
 - **Aufteilung**: Die Reihenfolge der Auswahl legt Teams und Wurffolge fest. Wählst du A1, B1, A2, B2, spielen A1 und A2 gegen B1 und B2. Geworfen wird A1, B1, A2, B2. Die Vorschau im Setup zeigt die Teams.
-- **Punktestand**: Ein Team hat einen gemeinsamen Rest (X01) bzw. gemeinsame Marks und Punkte (Cricket). Am Brett steht der Teamname, wer gerade wirft, ist unterstrichen.
+- **Genau zwei Teams**: Tic-Tac-Toe, Scram und English Cricket. Hare and Hounds geht mit zwei bis vier Teams.
+- **Leben und Zahlen**: In Killer und Blind Killer hat jedes Team eine Zahl und gemeinsame Leben. Wird einer Killer, ist es auch der Partner. In Knockout, High / Low und Follow the Leader hat das Team gemeinsame Leben.
+- **Zusatzrunden**: Ein Break im Snooker und die Extra-Runde in Follow the Leader wirft derselbe Spieler weiter. Im English Cricket schlägt nach dem letzten Wicket der Partner des Bowlers zuerst.
+- **Punktestand**: Ein Team hat einen gemeinsamen Stand, etwa Rest (X01), Marks und Punkte (Cricket) oder Leben (Killer). Am Brett steht der Teamname, wer gerade wirft, ist unterstrichen.
 - **Legs**: Der Anwurf wechselt zwischen den Teams wie zwischen Einzelspielern. Innerhalb eines Teams läuft die Reihenfolge über das Leg hinaus weiter.
-- **Statistik**: Jeder Spieler zählt nur seine eigenen Darts. Ein Teamsieg zählt bei beiden als gewonnenes Match. „Bestes Leg“ zählt in Teamspielen nicht, weil ein Leg zwei Spielern gehört. „Passt sich an“ beim Bot berücksichtigt nur Einzelspiele.
+- **Statistik**: Jeder Spieler zählt nur seine eigenen Darts. Ein Teamsieg zählt bei beiden als gewonnenes Match. Werte, die ein ganzes Leg oder einen Versuch über mehrere Runden bewerten, zählen in Teamspielen nicht, weil sie zwei Spielern gehören: bestes Leg, Endstand und Bestwert, Checkout-Quote in 121 und Shooting Gallery, Darts bis zum Killer, Felder in War, Strecke des Hasen. „Passt sich an“ beim Bot berücksichtigt nur Einzelspiele.
 - **Revanche**: Das nächste Team wirft an, die Paare bleiben.
 
 ## Sprache
@@ -137,7 +144,7 @@ Ab 0.13.0 gibt es Oche auf Deutsch und Englisch (britisches Englisch, „Runde�
 - Beim ersten Start folgt die Sprache dem Gerät: Ein deutsches Tablet zeigt Deutsch, jede andere Gerätesprache Englisch.
 - Umstellen unter **Daten → Einstellungen → Sprache**. Der Wechsel lädt die App neu, ein laufendes Spiel bleibt erhalten.
 - Gespeichert wird die Wahl als `oche.lang` im Browser. **Zurücksetzen** löscht sie mit.
-- Spielerklärungen und Begriffe gibt es in beiden Sprachen. Sicherungen enthalten keinen Oberflächentext, eine deutsche Sicherung lässt sich in der englischen App einlesen und umgekehrt. Das Schema bleibt deshalb 13.
+- Spielerklärungen und Begriffe gibt es in beiden Sprachen. Sicherungen enthalten keinen Oberflächentext, eine deutsche Sicherung lässt sich in der englischen App einlesen und umgekehrt. Das Schema änderte sich dadurch nicht.
 - Grenze: Manifest und App-Name gibt es nur einmal. Der Name „Oche – Dart Counter“ passt für beide Sprachen, die Beschreibung im Manifest bleibt deutsch.
 - Für Entwickler: Deutscher Text bleibt im Code und steht in `tr('…')` bzw. `trn(n, 'ein…', '{n} …')`. `js/lang/en.js` ordnet jedem deutschen Text den englischen zu, `js/help-en.js` enthält die englische Hilfe. `node tools/i18n-keys.mjs` listet fehlende und überflüssige Einträge, die Regeltests schlagen bei fehlenden Übersetzungen fehl.
 
@@ -160,7 +167,7 @@ Die Kachel **Daten** ist die Verwaltungsseite: Sichern, Wiederherstellen, Einste
 - **Gesamtbilanz** (ab 0.9.0): Bei „Alle Spiele“ steht oben auf der Statistikseite die Bilanz über alle Modi im Filter: gespielt, gewonnen, verloren, Siegquote (nur Matches mit Gegner) und Solo-Spiele getrennt.
 - **Vollbild** (ab 0.8.0): Die installierte App läuft ohne Status- und Navigationsleiste (`display: fullscreen` im Manifest). Android übernimmt das für eine schon installierte App verzögert. Bleiben die Leisten, App neu installieren und vorher eine Sicherung ziehen.
 - **Kleines und großes Single** (ab 0.14.0): In Tic-Tac-Toe mit Feldern und in Follow the Leader mit „klein und groß getrennt“ erscheint die Taste **Klein**. Sie gilt für den nächsten Dart. Ohne sie zählt ein Single als großes (äußeres). In allen anderen Spielen bleibt die Eingabe wie bisher.
-- Sicherungen ab Version 0.14.0 tragen Schema 14 (0.12.0 und 0.13.0: 13, 0.11.0: 12, 0.10.0: 11, 0.9.0: 10, 0.8.1: 9, 0.8.0: 8, 0.7.0: 7, 0.6.1: 6, 0.6.0: 5, 0.5.0: 4, 0.4.0: 3, 0.3.0: 2). Eine ältere App lehnt sie mit dem Hinweis „zuerst aktualisieren" ab. Ab 0.4.0 prüft der Import zusätzlich jeden Spielmodus einzeln.
+- Sicherungen ab Version 0.15.0 tragen Schema 15 (0.14.0: 14, 0.12.0 und 0.13.0: 13, 0.11.0: 12, 0.10.0: 11, 0.9.0: 10, 0.8.1: 9, 0.8.0: 8, 0.7.0: 7, 0.6.1: 6, 0.6.0: 5, 0.5.0: 4, 0.4.0: 3, 0.3.0: 2). Eine ältere App lehnt sie mit dem Hinweis „zuerst aktualisieren" ab. Ab 0.4.0 prüft der Import zusätzlich jeden Spielmodus einzeln.
 - Grenze: Löschst du in Chrome die Website-Daten oder deinstallierst die App, sind die Daten auf dem Gerät weg. Nur die Sicherung schützt davor. Die App erinnert nach 7 Tagen mit neuen Spielen an eine Sicherung.
 
 ## Aufbau

@@ -15,8 +15,11 @@ export const TERMS_EN = {
   Marks: 'Hits that close a number. A single gives 1 mark, a double 2, a treble 3.',
   MPR: 'Marks per round: your average marks per round.',
   Tiebreak: 'Decides a tie. Only the tied players keep throwing until one is ahead.',
-  Inning: 'A round in Baseball. Every inning has its own target number.',
-  Runs: 'Points in Baseball. Single 1, double 2, treble 3.',
+  Inning: 'A section of the game. In Baseball it is a round with its own target number. In English Cricket it lasts until all wickets of the Batter are gone.',
+  Runs: 'The points in Baseball (single 1, double 2, treble 3) and in English Cricket (everything above 40 in a round).',
+  Wicket: 'The life of the Batter in English Cricket. 25 takes one, the Bull two.',
+  Batter: 'In English Cricket the side that is batting. Only the Batter scores runs.',
+  Bowler: 'In English Cricket the side that throws at 25 and Bull and takes wickets.',
   Stopper: 'In Scram, the player who closes numbers. The Stopper does not score.',
   Scorer: 'In Scram, the player who scores points on open numbers.',
   Break: 'In Snooker, the points you collect in a row without a miss.',
@@ -25,7 +28,25 @@ export const TERMS_EN = {
   Preselect: 'The keypad preselects Double or Treble because only that ring counts in this game. If you hit a single, tap the key off and then the number. The preselection comes back with every dart. 25 and Bull have their own keys.',
 };
 
-const TEAMS = 'Singles: everyone plays for themselves. Teams of two: two players share one score and throw alternately. The order in which you pick the players is the throwing order: with four players, the 1st and 3rd form one team, the 2nd and 4th the other, and the order of throw is 1, 2, 3, 4. Your statistics count your own darts, the win counts for both team members.';
+const TEAMS_EN = 'Singles: everyone plays for themselves. Teams of two: two players share one score and throw alternately. The order in which you pick the players is the throwing order: with four players, the 1st and 3rd form one team, the 2nd and 4th the other, and the order of throw is 1, 2, 3, 4. Your statistics count your own darts, the win counts for both team members.';
+const TWO_EN = 'For this game you need exactly two teams, that is four players.';
+const LAST_EN = 'The team shares its lives.';
+const ATTEMPT_EN = 'You play an attempt together: after three darts your partner carries on from the same remaining score. The checkout rate in the statistics therefore only counts singles games.';
+const TEAM_NOTES_EN = {
+  killer: `Every team has one number. ${LAST_EN} If one of you becomes a Killer, so does the partner.`,
+  blindkiller: `Every team has one secret number. ${LAST_EN} Both partners may look at it.`,
+  knockout: LAST_EN,
+  highlow: LAST_EN,
+  follow: `${LAST_EN} An extra round is thrown by the same player.`,
+  scram: `${TWO_EN} Both partners have the same role.`,
+  ttt: TWO_EN,
+  engcricket: `${TWO_EN} Both partners have the same role. If a Bowler takes the last wicket, their partner bats first.`,
+  hare: 'Two to four teams. One team is the hare together.',
+  snooker: 'As long as your break lasts, you keep throwing. After that it is the other team’s turn.',
+  c121: ATTEMPT_EN,
+  gallery: ATTEMPT_EN,
+  jdc: 'You play the exercise together. The app only shows the grade in singles games.',
+};
 
 export const HELP_EN = {
   x01: {
@@ -36,7 +57,6 @@ export const HELP_EN = {
     opts: {
       start: 'How many points everyone starts with.',
       in: 'Single in: every dart counts right away. Double in: your darts only count from your first double. Master in: a double or treble opens.',
-      teams: TEAMS,
       out: 'Single out: any dart may finish. Double out: the last dart must be a double. Master out: double or treble.',
     },
     example: 'You have 40 left with double out. D20 wins the leg. So do 20 and then D10. If you hit 20 and 19, 1 is left: bust, you are back on 40.',
@@ -48,7 +68,6 @@ export const HELP_EN = {
     win: 'Whoever has closed all numbers and has at least as many points as every opponent wins the leg.',
     opts: {
       variant: 'Standard: surplus hits score for you, the highest score wins. Cut-Throat: surplus hits give points to every opponent with the number still open. Then the lowest score wins.',
-      teams: TEAMS,
       crNums: '15–20 + Bull: the usual numbers. Random: each leg gets six numbers drawn from 1 to 20, the Bull is always added (DARTSLIVE machines play “Random Cricket” like this). Otherwise all rules above apply. Can be combined with Cut-Throat.',
     },
     example: 'Your 20 is closed, your opponent’s is not. You hit T20: 60 points for you. In Cut-Throat your opponent gets the 60.',
@@ -288,6 +307,30 @@ export const HELP_EN = {
     },
     example: '15 reds with call: you hit 7 (red, 1 point), call pink and hit 20 (6 points). Then you hit 3 (red). After three darts your break continues in the next round. If you call blue and hit 18 (brown), that is a foul: the next player gets 5.',
   },
+  engcricket: {
+    goal: 'Score more runs than the other side when batting, and take their wickets quickly when bowling.',
+    turn: 'One side is the Batter, the other the Bowler. The Batter throws first, then both alternate with three darts each. The Batter throws for high scores, the Bowler at 25 and Bull. Whoever throws first in the leg bats first.',
+    score: 'Batter: only the part of your three-dart total above 40 counts as runs. 60 gives 20 runs, 40 or less gives nothing. Bowler: 25 takes one wicket, the Bull two. Nothing else counts. Once the last wicket is gone, the innings ends at once, even in the middle of a round. Then you swap roles. Exactly two players or two teams.',
+    win: 'After all innings the higher total wins. If the Batter takes the lead in the last innings, they win at once. With equal runs the leg is a draw and counts for nobody.',
+    opts: {
+      ecWickets: 'How many wickets the Bowler has to take. Most sources say 10, darts501 says 11.',
+      ecInnings: '1: each side bats once. 2: each side bats twice, always alternating, the game takes about twice as long.',
+      ecRuns: 'Only above 40: as above. Every point: all points of the Batter count as runs.',
+      ecBull: 'Scores points: 25 and Bull give the Batter 25 and 50 points. Costs wickets (darts501): if the Batter hits 25, they lose a wicket themselves, with the Bull two. There are no points for it.',
+    },
+    example: 'You are the Batter and throw T20, 20 and 5. That is 85 points, so 45 runs. Your opponent throws 25, Bull and 3: you have three wickets fewer.',
+  },
+  football: {
+    goal: 'Win the ball with the Bull, then score goals on the doubles.',
+    turn: 'Three darts per round. Hit the Bull first, then you have the ball. If you have darts left in that round, you already throw them for goals.',
+    score: 'Once you have the ball, every double is a goal, the same one several times too. The Bull counts as a double. The Bull that wins you the ball is not a goal yet. You keep the ball until the end of the leg, every player has their own. As soon as you have the ball, Double is preselected.',
+    win: 'Whoever first scores the chosen number of goals wins the leg. On your own you play for as few darts as possible.',
+    opts: {
+      fbGoals: 'How many goals you need to win. The sources say 10, with 5 it is quicker.',
+      fbKick: 'Bull only: only the 50 wins you the ball. Bull or 2 × 25: two hits on the 25 are enough too, they may come in different rounds.',
+    },
+    example: 'You hit the Bull and have the ball. With your second dart you hit D20: 1–0. The third lands in the 5 and does not count.',
+  },
   countup: {
     goal: 'Score as many points as possible in eight rounds.',
     turn: 'Three darts per round, every segment counts its value. Double twice, treble three times, 25 counts 25, the Bull 50.',
@@ -372,3 +415,5 @@ export const HELP_EN = {
     example: 'On the 12 you hit 12, D12 and T12: 72 points plus 100 for the Shanghai.',
   },
 };
+
+for (const [m, h] of Object.entries(HELP_EN)) h.opts.teams = [TEAMS_EN, TEAM_NOTES_EN[m]].filter(Boolean).join(' ');

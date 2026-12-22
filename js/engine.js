@@ -10,7 +10,10 @@
 //   Optional: active(leg, p)       false = Spieler wird übersprungen (ausgeschieden, nicht im Stechen)
 //             turnEnd(leg, p, cfg, turn)  nach jeder Aufnahme: { winner } beendet das Leg mit diesem Sieger,
 //                                  der nicht der Werfer sein muss. { event } meldet ein Ereignis.
-//                                  { again } lässt denselben Spieler noch einmal werfen.
+//                                  { again: true } lässt denselben Spieler noch einmal werfen (Break im Snooker,
+//                                  Zusatzrunde in Follow the Leader), im Team denselben Partner.
+//                                  { again: 'side' } lässt dieselbe Seite noch einmal werfen, im Team den Partner
+//                                  (English Cricket, Wechsel des Innings, ab 0.15.0).
 //             canStop(leg, p, cfg, turn)  true = der Werfer darf die Aufnahme vor dem dritten Dart beenden.
 //                                  Die App zeigt dann die Taste „Fertig". Sie speichert einen Stopp-Eintrag
 //                                  { s: 0, m: 0, stop: true } in der Dartliste. Er zählt nicht als Dart.
@@ -30,7 +33,7 @@
 //                                  Spiele ohne seed (vor 0.6.1) behalten ihre Werte für alle Legs.
 // Rundenspiele mit Stechen teilen sich die Auswertung in rules/rounds.js.
 //
-// Teams (ab 0.12.0, X01 und Cricket): config.team ordnet jedem Eintrag von playerIds eine Seite zu (0, 1, …).
+// Teams (ab 0.12.0 in X01 und Cricket, ab 0.15.0 in allen Spielen): config.team ordnet jedem Eintrag von playerIds eine Seite zu (0, 1, …).
 // Die Regel sieht nur Seiten: n ist die Zahl der Seiten, p eine Seite, Punktestand gemeinsam. Wer für eine Seite
 // wirft, wechselt mit jeder Aufnahme dieser Seite (sideTurns zählt über das ganze Match), so entsteht bei
 // playerIds [A1, B1, A2, B2] und team [0, 1, 0, 1] die Folge A1, B1, A2, B2. st.who ist der Index des Werfers in
@@ -72,11 +75,13 @@ import { scram } from './rules/scram.js';
 import { countup } from './rules/countup.js';
 import { highlow } from './rules/highlow.js';
 import { snooker } from './rules/snooker.js';
+import { engcricket } from './rules/engcricket.js';
+import { football } from './rules/football.js';
 
 export const RULES = {
   x01, cricket, atc, shanghai, killer, bobs, halveit, c121,
   ttt, hare, follow, chase, golf, knockout, ninelives, blindkiller, mickey, bermuda, gotcha, shove, dbl, jdc, gallery,
-  baseball, fives, steeples, war, scram, countup, highlow, snooker,
+  baseball, fives, steeples, war, scram, countup, highlow, snooker, engcricket, football,
 };
 
 export const RV = 2;
@@ -203,7 +208,7 @@ function closeTurn(st, p, info) {
   t.marks = t.infos.reduce((a, i) => a + i.marks, 0);
   st.turns.push(t);
   st.round[p]++;
-  st.sideTurns[p]++;
+  if (end.again !== true) st.sideTurns[p]++; // again: true behält auch im Team den Werfer
   st.lastEvent = { type: winner !== null || draw ? 'leg' : info.bust ? 'bust' : end.event || 'turn', turn: t, p: winner ?? p };
 
   if (winner !== null) return legWon(st, winner);

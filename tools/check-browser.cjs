@@ -1,5 +1,6 @@
 // Browserprüfung (ab 0.10.0, Bots, War-Punktwert, Farben und Einstellungen ab 0.11.0, Teams und Bot-Farbe ab 0.12.0,
-// Englisch ab 0.13.0: alle Modi auf Englisch ohne deutsche Wörter, Sprachwechsel, Tic-Tac-Toe-Felder und Follow mit kleinem Single ab 0.14.0): Fußzeile, Statistik je Leg und je Startwert, Zurück-Geste, D/T-Vorwahl,
+// Englisch ab 0.13.0: alle Modi auf Englisch ohne deutsche Wörter, Sprachwechsel, Tic-Tac-Toe-Felder und Follow mit kleinem Single ab 0.14.0,
+// English Cricket, Football und Teams in allen Modi ab 0.15.0): Fußzeile, Statistik je Leg und je Startwert, Zurück-Geste, D/T-Vorwahl,
 // Gallery mit eigenen Zielen, Regression aller Modi (Start, Dart, Undo, Zurück), Konsolenfehler. Quer und hoch.
 const { chromium } = require('playwright');
 // Aufruf: _site mit python3 -m http.server 8765 ausliefern, dann node tools/check-browser.cjs [URL]
@@ -19,7 +20,7 @@ const ok = (name, cond, extra = '') => { const r = [cond ? 'OK ' : 'FAIL', name,
     await page.goto(URL);
     await page.waitForSelector('.foot');
     const tag = `${w}x${h}`;
-    ok(`${tag} Fußzeile 0.14.0`, (await page.textContent('.foot')).includes('0.14.0'));
+    ok(`${tag} Fußzeile 0.15.0`, (await page.textContent('.foot')).includes('0.15.0'));
     // Testdaten: zwei Spieler, X01-Spiele auf 301 und 501 (beendet)
     await page.evaluate(async () => {
       const db = await new Promise((r, j) => { const q = indexedDB.open('oche'); q.onsuccess = () => r(q.result); q.onerror = j; });
@@ -135,7 +136,7 @@ const ok = (name, cond, extra = '') => { const r = [cond ? 'OK ' : 'FAIL', name,
         await page.click('[data-a="nav"][data-v="setup"]'); await page.waitForTimeout(100);
       } catch (e) { bad.push(m + ':' + e.message.split('\n')[0]); await page.goto(URL); await page.waitForSelector('.foot'); await page.click('[data-a="nav"][data-v="setup"]'); }
     }
-    ok(`${tag} Regression ${modes.length} Modi (Start, Dart, Undo, Zurück)`, bad.length === 0 && modes.length >= 31, bad.join(' | '));
+    ok(`${tag} Regression ${modes.length} Modi (Start, Dart, Undo, Zurück)`, bad.length === 0 && modes.length >= 33, bad.join(' | '));
 
     // ---------- 0.11.0 ----------
     await page.goto(URL); await page.waitForSelector('.foot');
@@ -250,6 +251,7 @@ const ok = (name, cond, extra = '') => { const r = [cond ? 'OK ' : 'FAIL', name,
     });
     await page.click('[data-a="nav"][data-v="setup"]'); await page.waitForTimeout(150);
     await page.click('[data-a="setup"][data-k="mode"][data-v="ttt"]'); await page.waitForTimeout(80);
+    await page.click('[data-a="setup"][data-k="teams"][data-v="0"]'); await page.waitForTimeout(60); // die Wahl gilt für alle Spiele
     const tside = await page.textContent('.setup-side');
     ok(`${tag} TTT: Optionen Felder und volles Raster`, tside.includes('Fest: T9') && tside.includes('Unentschieden'));
     await page.click('[data-a="setup"][data-k="tCells"][data-v="fixed"]'); await page.waitForTimeout(60);
@@ -286,6 +288,81 @@ const ok = (name, cond, extra = '') => { const r = [cond ? 'OK ' : 'FAIL', name,
     ok(`${tag} Follow: große 16 trifft nicht, Ben verliert ein Leben`, fg.config.ring === true && fg.darts.slice(1).every((d) => d.r === 'o') && fg.darts.length === 4 && (await page.textContent('.ftarget')).includes('16 klein'), JSON.stringify(fg.darts));
     await page.screenshot({ path: `/tmp/oche-followring-${tag}.png` });
     await page.goBack(); await page.waitForTimeout(200);
+    // ---------- 0.15.0: English Cricket, Football, Teams in allen Modi ----------
+    const setup = async (mode, ids, opts = {}) => {
+      if (!(await page.$('[data-a="setup"][data-k="mode"]'))) { await page.click('[data-a="nav"][data-v="setup"]'); await page.waitForTimeout(120); }
+      await page.click(`[data-a="setup"][data-k="mode"][data-v="${mode}"]`); await page.waitForTimeout(60);
+      for (const [k, v] of Object.entries(opts)) { await page.click(`[data-a="setup"][data-k="${k}"][data-v="${v}"]`); await page.waitForTimeout(40); }
+      for (let b; (b = await page.$('[data-a="togglePlayer"].on'));) { await b.click(); await page.waitForTimeout(30); }
+      for (const id of ids) { await page.click(`[data-a="togglePlayer"][data-v="${id}"]`); await page.waitForTimeout(30); }
+    };
+    const start = async () => { await page.click('[data-a="start"]'); await page.waitForTimeout(180); };
+    const throwD = async (str) => {
+      for (const x of str.split(/\s+/)) {
+        if (x === 'BULL') await page.click('[data-a="bull"]');
+        else {
+          const m = x[0] === 'D' ? 2 : x[0] === 'T' ? 3 : 1, n = x === '-' ? 0 : Number(x.replace(/^[DT]/, ''));
+          if (m > 1 && !(await page.$(`[data-a="mult"][data-v="${m}"].on`))) await page.click(`[data-a="mult"][data-v="${m}"]`);
+          if (m === 1 && n && n !== 25) { const on = await page.$('[data-a="mult"].on'); if (on) await on.click(); }
+          await page.click(`[data-a="dart"][data-v="${n}"]`);
+        }
+        await page.waitForTimeout(50);
+      }
+    };
+    const shot = (n) => page.screenshot({ path: `/tmp/oche-${n}-${tag}.png` });
+    const body = () => page.textContent('body');
+    await page.evaluate(async () => {
+      const db = await new Promise((r) => { const q = indexedDB.open('oche'); q.onsuccess = () => r(q.result); });
+      const put = (o) => new Promise((r) => { const t = db.transaction('players', 'readwrite'); t.objectStore('players').put(o); t.oncomplete = r; });
+      const now = Date.now();
+      await put({ id: 'pc', name: 'Carla', color: '#3e63dd', archived: false, createdAt: now, updatedAt: now });
+      await put({ id: 'pd', name: 'David', color: '#f5a524', archived: false, createdAt: now, updatedAt: now });
+    });
+    await page.reload(); await page.waitForSelector('.foot');
+    await setup('engcricket', ['pa', 'pb', 'pc'], { teams: 0 });
+    ok(`${tag} English Cricket: drei Spieler gesperrt`, await page.$eval('[data-a="start"]', (b) => b.disabled) && (await body()).includes('höchstens 2'));
+    await setup('engcricket', ['pa', 'pb']); await start();
+    await throwD('T20 20'); await shot('engcricket');
+    ok(`${tag} English Cricket: laufende Summe 80, 40 Runs`, (await body()).includes('Summe 80') && (await body()).includes('40 Runs'));
+    await throwD('5 BULL BULL BULL - - - BULL 25');
+    ok(`${tag} English Cricket: 45 Runs, ein Wicket übrig`, (await page.textContent('.board')).includes('45') && (await page.$$('.board .lives i.on')).length === 1);
+    await throwD('25'); await page.waitForTimeout(80);
+    ok(`${tag} English Cricket: Innings 2, Ziel 46 Runs`, (await page.textContent('.g-round')).includes('46') && (await page.textContent('.g-round')).includes('2'), await page.textContent('.g-round'));
+    await shot('engcricket2');
+    await throwD('T20 T20'); await page.waitForTimeout(150);
+    ok(`${tag} English Cricket: Ben gewinnt sofort`, (await page.textContent('.overlay')).includes('Ben') && (await page.textContent('.overlay')).includes('80'));
+    await shot('engcricket-end');
+    await page.click('.overlay [data-a="nav"]'); await page.waitForTimeout(150);
+    await setup('football', ['pa', 'pb'], { fbGoals: 5, fbKick: 'bull' }); await start();
+    await throwD('20'); ok(`${tag} Football: ohne Ball keine Vorwahl`, !(await page.$('[data-a="mult"].on')));
+    await throwD('BULL'); ok(`${tag} Football: am Ball steht die Vorwahl auf Double`, Boolean(await page.$('[data-a="mult"][data-v="2"].on')));
+    await throwD('D16'); await throwD('- 25 -'); await shot('football');
+    await throwD('D16 BULL D1 - - - D1'); await page.waitForTimeout(150);
+    ok(`${tag} Football: fünf Tore gewinnen`, (await page.textContent('.overlay')).includes('Anna'));
+    await page.click('.overlay [data-a="nav"]'); await page.waitForTimeout(150);
+    // Teams: Jeder Modus startet mit vier Spielern, drei Runden, Brett passt in die Breite
+    bad = [];
+    for (const m of modes) {
+      try {
+        await setup(m, ['pa', 'pb', 'pc', 'pd'], { teams: 1 }); await start();
+        const h1 = await page.textContent('.board');
+        if (!h1.includes('Anna') || !h1.includes('Carla')) bad.push(m + ':Namen');
+        for (let i = 0; i < 9 && !(await page.$('.overlay')); i++) {
+          const k = await page.$('[data-a="dart"][data-v="5"]') || await page.$('[data-a="dart"][data-v="0"]');
+          await k.click(); await page.waitForTimeout(45);
+        }
+        await shot('team-' + m);
+        if (await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1)) bad.push(m + ':zu breit');
+        await page.goBack(); await page.waitForTimeout(120);
+      } catch (e) { bad.push(m + ':' + e.message.split('\n')[0]); await page.goto(URL); await page.waitForSelector('.foot'); }
+    }
+    ok(`${tag} Teams: ${modes.length} Modi mit vier Spielern`, bad.length === 0, bad.join(' | '));
+    await setup('scram', ['pa', 'pb'], { teams: 1 });
+    ok(`${tag} Teams: zwei Spieler gesperrt mit Hinweis`, await page.$eval('[data-a="start"]', (b) => b.disabled) && (await body()).includes('Spielweise'));
+    await setup('killer', ['pa', 'pb', 'pc', 'pd']); await start();
+    ok(`${tag} Killer im Team: eine Zahl je Team`, (await lastGame()).config.numbers.length === 2);
+    await page.goBack(); await page.waitForTimeout(150);
+    await setup('x01', ['pa', 'pb'], { teams: 0 }); await page.goBack(); await page.waitForTimeout(150);
     // Daten: Einstellungen da, alte Speicher-Karte weg (Warnung nur bei nicht dauerhaftem Speicher)
     await page.click('[data-a="nav"][data-v="data"]'); await page.waitForTimeout(150);
     const dt = await page.textContent('body');
@@ -313,7 +390,7 @@ const ok = (name, cond, extra = '') => { const r = [cond ? 'OK ' : 'FAIL', name,
     const GERMAN = /[äöüÄÖÜß„]|\b(und|mit|ohne|nicht|Runde|Runden|Leben|Ziel|Treffer|Zahl|Spieler|Spiel|Spiele|zurück|Punkte|Stechen|Quote|Geschafft|Daneben|Fertig|Noch|von|bis|je|Einstellungen|Regeln)\b/;
     const germanIn = (t) => { const m = t.match(GERMAN); return m ? `…${t.slice(Math.max(0, m.index - 30), m.index + 30)}…` : ''; };
     const home = await page.textContent('body');
-    ok(`${tag} Gerätesprache Englisch: Startseite englisch`, home.includes('New game') && home.includes('Version 0.14.0') && !germanIn(home), germanIn(home));
+    ok(`${tag} Gerätesprache Englisch: Startseite englisch`, home.includes('New game') && home.includes('Version 0.15.0') && !germanIn(home), germanIn(home));
     ok(`${tag} html lang=en`, await page.evaluate(() => document.documentElement.lang) === 'en');
     await page.evaluate(async () => {
       const db = await new Promise((r, j) => { const q = indexedDB.open('oche'); q.onsuccess = () => r(q.result); q.onerror = j; });
@@ -355,7 +432,7 @@ const ok = (name, cond, extra = '') => { const r = [cond ? 'OK ' : 'FAIL', name,
         await page.goBack(); await page.waitForTimeout(120);
       } catch (e) { bad.push(m + ':' + e.message.split('\n')[0] + ' ' + (e.message.match(/waiting for [^\n]*/) || [''])[0]); await page.screenshot({ path: `/tmp/oche-en-fail-${m}.png` }); await page.goto(URL); await page.waitForSelector('.foot'); }
     }
-    ok(`${tag} ${modes.length} Modi englisch (Setup, Regeln, Brett, Menü)`, bad.length === 0 && modes.length >= 31, bad.join(' | '));
+    ok(`${tag} ${modes.length} Modi englisch (Setup, Regeln, Brett, Menü)`, bad.length === 0 && modes.length >= 33, bad.join(' | '));
     await page.screenshot({ path: '/tmp/oche-en-home.png' });
     for (const v of ['players', 'stats', 'results', 'data']) {
       await page.click(`[data-a="nav"][data-v="${v}"]`); await page.waitForTimeout(150);

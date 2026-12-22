@@ -8,6 +8,10 @@
 // Sieg-Wertung nur gegen Gegner (ab 0.7.1): matches, won, vsLegs und legsWon zählen Spiele mit mindestens zwei
 // Spielern. Ein Spiel allein hat keinen Gegner, es zählt als solo. Bis 0.7.0 galt der einzige Spieler als Sieger,
 // Trainingsmodi zeigten deshalb „12 / 12 gewonnen". legs bleibt die Zahl aller Legs (Nenner für Werte je Leg).
+// Teams (ab 0.12.0): Kennzahlen je Dart und je Runde zählen die eigenen Würfe, Siege und Legs die der Seite. Was ein ganzes
+// Leg oder einen Versuch über mehrere Runden bewertet (Endstand, bestes Leg, Checkout in 121 und Shooting Gallery, Darts
+// bis Killer, Felder in War, Strecke des Hasen), haben zwei Spieler zusammen geworfen. Es zählt im Team nicht
+// (ctx.team, ab 0.15.0 in allen Spielen), sonst stünde die Leistung des Partners in der eigenen Statistik.
 import { replay } from './engine.js';
 import { followTry } from './rules/follow.js';
 import { galleryOwn } from './rules/gallery.js';
@@ -50,6 +54,7 @@ function addEnds(e, ctx) {
   const { st, p } = ctx;
   e.hits += hitsOf(ctx);
   e.turns += ctx.myTurns.length;
+  if (ctx.team) return; // Endstand gehört der Seite, siehe Kopf
   let sum = 0;
   for (const r of st.legResults) {
     sum += r.scores[p];
@@ -150,17 +155,17 @@ export const STATS = {
     fin: (a) => { a.fieldsPerLeg = rate(a.fields, a.legs); },
   }),
   hare: hitMode({
-    init: () => ({ hareLegs: 0, hareWins: 0, houndLegs: 0, houndWins: 0, hareDist: 0 }),
-    add(a, { st, p }) {
+    init: () => ({ hareLegs: 0, hareWins: 0, distLegs: 0, houndLegs: 0, houndWins: 0, hareDist: 0 }),
+    add(a, { st, p, team }) {
       // Hase ist, wer das Leg anwirft. Ab 0.10.0 steht der Anwurf im Leg-Ergebnis (starter). Ältere Ergebnisse
       // gibt es nicht, das Replay rechnet sie neu. i % n gilt nur bis Regelversion 1 und war im Satzmodus ab rv 2 falsch.
       st.legResults.forEach((r, i) => {
         const isHare = (r.starter ?? i % st.n) === p;
         // Strecke des Hasen (ab 0.14.0, darts501: „record the distance the hare travelled“): Felder bis zum Leg-Ende
-        if (isHare) { a.hareLegs++; a.hareDist += Math.min(20, Math.max(0, r.scores[p])); if (r.winner === p) a.hareWins++; } else { a.houndLegs++; if (r.winner === p) a.houndWins++; }
+        if (isHare) { a.hareLegs++; if (!team) { a.distLegs++; a.hareDist += Math.min(20, Math.max(0, r.scores[p])); } if (r.winner === p) a.hareWins++; } else { a.houndLegs++; if (r.winner === p) a.houndWins++; }
       });
     },
-    fin: (a) => { a.hareAvg = rate(a.hareDist, a.hareLegs); },
+    fin: (a) => { a.hareAvg = rate(a.hareDist, a.distLegs); },
   }),
 
   shanghai: {
@@ -171,7 +176,7 @@ export const STATS = {
       sh.turns += ctx.myTurns.length;
       sh.hits += hitsOf(ctx);
       sh.shanghais += ctx.myDarts.filter((d) => d.event === 'shanghai').length;
-      for (const r of ctx.st.legResults) sh.bestScore = Math.max(sh.bestScore ?? -Infinity, r.scores[ctx.p]);
+      if (!ctx.team) for (const r of ctx.st.legResults) sh.bestScore = Math.max(sh.bestScore ?? -Infinity, r.scores[ctx.p]);
       if (ctx.myTurns.length) push(sh, ctx, pts / ctx.myTurns.length);
     },
     fin(sh) { sh.ppr = rate(sh.points, sh.turns); sh.hitRate = rate(sh.hits, sh.darts); },
@@ -181,6 +186,7 @@ export const STATS = {
     init: () => ({ ...base(), taken: 0, toKiller: 0, killerLegs: 0 }),
     add(k, ctx) {
       k.taken += ctx.myDarts.reduce((m, d) => m + (d.taken || 0), 0);
+      if (ctx.team) return; // Killer wird die Seite
       // Darts bis zum Killer-Status, je Leg gezählt
       const seen = new Map();
       let gDarts = 0, gLegs = 0;
@@ -214,6 +220,7 @@ export const STATS = {
     init: () => ({ ...ends(), survived: 0 }),
     add(bo, ctx) {
       addEnds(bo, ctx);
+      if (ctx.team) return;
       for (const r of ctx.st.legResults) if (!ctx.myDarts.some((d) => d.event === 'out' && legKey(d) === legKey(r))) bo.survived++;
     },
     fin: finEnds,
@@ -233,6 +240,7 @@ export const STATS = {
     add(j, ctx) {
       addEnds(j, ctx);
       j.shanghais += ctx.myDarts.filter((d) => d.shanghai).length;
+      if (ctx.team) return;
       // Teilsummen nur aus fertigen Legs, damit der Schnitt je Teil zur Zahl der Legs passt
       const fin = new Set(ctx.st.legResults.map(legKey));
       for (const d of ctx.myDarts) if (fin.has(legKey(d))) j.parts[d.part] += d.pts;
@@ -250,7 +258,7 @@ export const STATS = {
       gf.strokes += s;
       gf.aces += holes.filter((t) => t.strokes === 1).length;
       const h = ctx.st.cfg.holes;
-      for (const r of ctx.st.legResults) gf.best[h] = Math.min(gf.best[h] ?? Infinity, r.scores[ctx.p]);
+      if (!ctx.team) for (const r of ctx.st.legResults) gf.best[h] = Math.min(gf.best[h] ?? Infinity, r.scores[ctx.p]);
       push(gf, ctx, holes.length ? s / holes.length : null);
     },
     fin(gf) { gf.perHole = rate(gf.strokes, gf.holes); },
@@ -296,6 +304,7 @@ export const STATS = {
   c121: {
     init: () => ({ ...base(), checks: 0, attempts: 0, checkDarts: 0, best: 0 }),
     add(cc, ctx) {
+      if (ctx.team) return; // ein Versuch läuft über drei Runden, also über beide Partner
       const checks = ctx.myDarts.filter((d) => d.checkout);
       const att = checks.length + ctx.myDarts.filter((d) => d.fail).length;
       cc.checks += checks.length;
@@ -314,6 +323,7 @@ export const STATS = {
     add(ga, ctx) {
       if (galleryOwn(ctx.st.base)) ga.own++;
       else addEnds(ga, ctx);
+      if (ctx.team) return; // wie 121
       const checks = ctx.myDarts.filter((d) => d.checkout);
       ga.checks += checks.length;
       ga.attempts += checks.length + ctx.myDarts.filter((d) => d.fail).length;
@@ -359,6 +369,7 @@ export const STATS = {
       w.hits += hitsOf(ctx);
       w.captures += ctx.myDarts.filter((d) => d.capture !== undefined && !d.recapture).length;
       w.recaptures += ctx.myDarts.filter((d) => d.recapture).length;
+      if (ctx.team) return; // Felder gehören der Seite
       const legs = ctx.st.legResults.length;
       const sum = ctx.st.legResults.reduce((m, r) => m + r.scores[ctx.p], 0);
       w.finishedLegs += legs;
@@ -406,10 +417,49 @@ export const STATS = {
     fin(sn) { finEnds(sn); sn.foulsPerLeg = rate(sn.fouls, sn.legs); },
   },
 
+  // Schlagrunden mit ihren Runs, Wickets und Darts als Bowler
+  engcricket: {
+    init: () => ({ ...base(), scoreSum: 0, finishedLegs: 0, bestScore: null, runs: 0, batTurns: 0, bestTurn: null, taken: 0, bowlDarts: 0 }),
+    add(e, ctx) {
+      const bat = ctx.myTurns.filter((t) => t.runs !== undefined);
+      const runs = bat.reduce((m, t) => m + t.runs, 0);
+      e.runs += runs;
+      e.batTurns += bat.length;
+      for (const t of bat) e.bestTurn = Math.max(e.bestTurn ?? 0, t.runs);
+      e.taken += ctx.myDarts.reduce((m, d) => m + (d.taken || 0), 0);
+      e.bowlDarts += ctx.myDarts.filter((d) => d.role === 'bowl').length;
+      push(e, ctx, rate(runs, bat.length));
+      if (ctx.team) return;
+      for (const r of ctx.st.legResults) {
+        e.finishedLegs++;
+        e.scoreSum += r.scores[ctx.p];
+        e.bestScore = Math.max(e.bestScore ?? 0, r.scores[ctx.p]);
+      }
+    },
+    fin(e) { e.avgScore = rate(e.scoreSum, e.finishedLegs); e.runsPerTurn = rate(e.runs, e.batTurns); e.dartsPerWicket = rate(e.bowlDarts, e.taken); },
+  },
+
+  // Torquote aus den eigenen Darts mit Ballbesitz. Darts bis zum Ball nur aus Legs, in denen es dazu kam.
+  football: {
+    init: () => ({ ...base(), goals: 0, shots: 0, toBall: 0, ballLegs: 0, bestLeg: null }),
+    add(f, ctx) {
+      const shots = ctx.myDarts.filter((d) => d.shot), goals = shots.filter((d) => d.hit).length;
+      f.shots += shots.length;
+      f.goals += goals;
+      if (shots.length) push(f, ctx, (goals / shots.length) * 100);
+      if (ctx.team) return;
+      const got = new Set(ctx.myDarts.filter((d) => d.event === 'ball').map(legKey));
+      f.ballLegs += got.size;
+      f.toBall += ctx.myDarts.filter((d) => !d.shot && got.has(legKey(d))).length;
+    },
+    fin(f) { f.rate = rate(f.goals, f.shots); f.avgToBall = rate(f.toBall, f.ballLegs); },
+  },
+
   // Scorer-Summe je Leg aus dem Leg-Ende, Stopper-Darts nur aus fertigen Legs
   scram: {
     init: () => ({ ...base(), scoreSum: 0, finishedLegs: 0, bestScore: null, stopDarts: 0 }),
     add(s, ctx) {
+      if (ctx.team) return; // Punkte und Stopper-Darts je Leg gehören der Seite
       const fin = new Set(ctx.st.legResults.map(legKey));
       let sum = 0;
       for (const r of ctx.st.legResults) { sum += r.scores[ctx.p]; s.bestScore = Math.max(s.bestScore ?? -Infinity, r.scores[ctx.p]); }
