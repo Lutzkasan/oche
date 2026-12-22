@@ -1,0 +1,284 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0e1113">
+<title>Oche · Autodarts-Verbindungstest</title>
+<style>
+  :root {
+    --bg: #0e1113; --panel: #161b1e; --panel-2: #1d2428; --line: #2a3338; --line-2: #3a454b;
+    --text: #edf1ef; --muted: #8b9893; --red: #e5484d; --green: #2fa266; --gold: #f2b134;
+    color-scheme: dark;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 400 16px/1.45 system-ui, sans-serif; }
+  main { max-width: 760px; margin: 0 auto; padding: 20px; display: grid; gap: 16px; }
+  h1 { font-size: 1.5rem; margin: 0; }
+  h2 { font-size: 1.05rem; margin: 0 0 4px; }
+  p { margin: 0; color: var(--muted); }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 16px; display: grid; gap: 10px; }
+  .row { display: flex; gap: 10px; flex-wrap: wrap; align-items: end; }
+  label { display: grid; gap: 4px; font-size: .9rem; color: var(--muted); }
+  input { background: var(--bg); color: var(--text); border: 1px solid var(--line-2); border-radius: 10px; padding: .7em .8em; font-size: 1.1rem; }
+  #ip { width: 13em; } #port { width: 6em; }
+  button { border: 1px solid var(--line-2); background: var(--panel-2); color: var(--text); border-radius: 10px; padding: .75em 1.1em; font-weight: 600; font-size: 1rem; }
+  button.main { background: var(--red); border-color: var(--red); }
+  button:disabled { opacity: .5; }
+  .checks { display: grid; gap: 6px; }
+  .check { display: grid; grid-template-columns: 1.6em 1fr; gap: 6px; align-items: start; }
+  .check .mark { font-weight: 700; text-align: center; }
+  .ok .mark { color: var(--green); } .bad .mark { color: var(--red); } .warn .mark { color: var(--gold); } .wait .mark { color: var(--muted); }
+  .check small { display: block; color: var(--muted); }
+  .darts { display: flex; gap: 10px; }
+  .dart { flex: 1; text-align: center; font-size: 2.4rem; font-weight: 800; background: var(--bg); border: 1px solid var(--line); border-radius: 12px; padding: 10px 0; min-height: 1.6em; }
+  #bstatus { color: var(--muted); }
+  pre { margin: 0; background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 10px; font-size: .78rem; max-height: 320px; overflow: auto; white-space: pre-wrap; word-break: break-all; }
+</style>
+</head>
+<body>
+<main>
+  <div>
+    <h1>Autodarts-Verbindungstest</h1>
+    <p>Prüft, ob dieses Gerät den Autodarts Board Manager im Heimnetz erreicht. Die Seite liegt bei Oche und läuft deshalb unter denselben Bedingungen wie Oche.</p>
+  </div>
+
+  <section class="card">
+    <h2>1. Adresse des Autodarts-Rechners</h2>
+    <div class="row">
+      <label>IP-Adresse <input id="ip" inputmode="decimal" placeholder="192.168.178.50" autocomplete="off"></label>
+      <label>Port <input id="port" inputmode="numeric" value="3180"></label>
+      <button id="go" class="main">Test starten</button>
+      <button id="stop" disabled>Trennen</button>
+    </div>
+    <p>Nimm die Zahlen-IP (z. B. 192.168.…), keinen Rechnernamen. Wenn Chrome nach Zugriff auf Geräte im lokalen Netzwerk fragt: Zulassen.</p>
+  </section>
+
+  <section class="card">
+    <h2>2. Ergebnis</h2>
+    <div class="checks" id="checks"></div>
+  </section>
+
+  <section class="card">
+    <h2>3. Würfe live</h2>
+    <div class="darts"><div class="dart" id="d0"></div><div class="dart" id="d1"></div><div class="dart" id="d2"></div></div>
+    <div id="bstatus">Noch keine Daten.</div>
+  </section>
+
+  <section class="card">
+    <h2>4. Protokoll</h2>
+    <p>Wenn etwas rot ist: „Protokoll kopieren“ drücken und den Text an Claude schicken.</p>
+    <div class="row"><button id="copy">Protokoll kopieren</button></div>
+    <pre id="log"></pre>
+  </section>
+</main>
+
+<script>
+'use strict';
+const $ = (id) => document.getElementById(id);
+const logLines = [];
+function log(msg) {
+  const t = new Date().toTimeString().slice(0, 8);
+  logLines.push(`${t} ${msg}`);
+  if (logLines.length > 400) logLines.shift();
+  $('log').textContent = logLines.join('\n');
+  $('log').scrollTop = $('log').scrollHeight;
+}
+
+// Prüfpunkte: key -> { state: ok|bad|warn|wait, text, hint }
+const checks = new Map();
+function setCheck(key, state, text, hint = '') {
+  checks.set(key, { state, text, hint });
+  const marks = { ok: '✓', bad: '✗', warn: '!', wait: '…' };
+  $('checks').innerHTML = [...checks.values()].map((c) =>
+    `<div class="check ${c.state}"><span class="mark">${marks[c.state]}</span><span>${esc(c.text)}${c.hint ? `<small>${esc(c.hint)}</small>` : ''}</span></div>`).join('');
+  log(`[${c_state(state)}] ${text}${hint ? ' | ' + hint : ''}`);
+}
+const c_state = (s) => ({ ok: 'OK', bad: 'FEHLER', warn: 'HINWEIS', wait: 'LÄUFT' }[s]);
+const esc = (s) => String(s).replace(/[&<>"]/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]));
+
+// Umgebung: Diese Werte entscheiden, ob Chrome die Verbindung überhaupt zulässt.
+function chromeVersion() {
+  const m = navigator.userAgent.match(/Chrome\/(\d+)/);
+  return m ? Number(m[1]) : null;
+}
+async function lnaPermission() {
+  // Nur den aktuellen Namen abfragen. Der alte Name 'local-network-access' kann ältere Chrome-Versionen abstürzen lassen.
+  try { return (await navigator.permissions.query({ name: 'local-network' })).state; }
+  catch { return 'unbekannt'; }
+}
+async function showEnvironment() {
+  log(`Seite: ${location.href}`);
+  log(`Browser: ${navigator.userAgent}`);
+  const cv = chromeVersion();
+  if (location.protocol !== 'https:') setCheck('env', 'warn', 'Seite läuft ohne https.', 'Der Test sagt nur etwas über Oche aus, wenn er von der Oche-Adresse (https) geöffnet wird.');
+  else setCheck('env', cv ? 'ok' : 'warn', `Seite über https, ${cv ? 'Chrome ' + cv : 'kein Chrome erkannt'}.`, cv ? '' : 'Bitte in Chrome öffnen, Oche ist für Chrome gebaut.');
+  const p = await lnaPermission();
+  const txt = { granted: 'erlaubt', denied: 'verweigert', prompt: 'wird beim Test abgefragt', unbekannt: 'unbekannt (Browser kennt die Abfrage nicht)' }[p] || p;
+  setCheck('perm', p === 'denied' ? 'bad' : p === 'granted' ? 'ok' : 'warn', `Zugriff auf lokales Netzwerk: ${txt}.`,
+    p === 'denied' ? 'In Chrome: Schloss-Symbol links neben der Adresse → Berechtigungen → Lokales Netzwerk → Zulassen, dann Seite neu laden.' : '');
+  return p;
+}
+
+let ws = null, pollTimer = null, frames = 0;
+
+function base() {
+  const ip = $('ip').value.trim().replace(/^https?:\/\//, '').replace(/\/.*$/, '').replace(/:\d+$/, '');
+  const port = $('port').value.trim() || '3180';
+  return { ip, port, http: `http://${ip}:${port}`, ws: `ws://${ip}:${port}` };
+}
+
+const addressSpace = (ip) => (ip === 'localhost' || ip.startsWith('127.') ? 'loopback' : 'local');
+async function tryFetch(url, mode) {
+  const ctl = new AbortController();
+  const timer = setTimeout(() => ctl.abort(), 6000);
+  try {
+    // targetAddressSpace: 'local' nimmt die http-Anfrage aus der Mixed-Content-Sperre (Chrome Local Network Access).
+    // Für den Laptop selbst (localhost) heißt der Bereich 'loopback'.
+    const r = await fetch(url, { mode, cache: 'no-store', signal: ctl.signal, targetAddressSpace: addressSpace(new URL(url).hostname) });
+    return { ok: true, r };
+  } catch (e) {
+    return { ok: false, err: e.name === 'AbortError' ? 'Zeitüberschreitung (6 s)' : `${e.name}: ${e.message}` };
+  } finally { clearTimeout(timer); }
+}
+
+async function testHttp(b) {
+  setCheck('http', 'wait', `Frage ${b.http}/api/state ab …`);
+  const a = await tryFetch(`${b.http}/api/state`, 'cors');
+  if (a.ok) {
+    const text = await a.r.text();
+    log(`/api/state HTTP ${a.r.status}: ${text.slice(0, 600)}`);
+    if (!a.r.ok) { setCheck('http', 'warn', `Board Manager erreicht, aber /api/state antwortet mit ${a.r.status}.`, 'Die Schnittstelle heißt in dieser Version vielleicht anders. Protokoll an Claude schicken.'); return 'reach'; }
+    try { showState(JSON.parse(text)); } catch { /* kein JSON */ }
+    setCheck('http', 'ok', 'Board Manager erreicht, Daten lesbar (/api/state).');
+    return 'full';
+  }
+  log(`/api/state (cors) fehlgeschlagen: ${a.err}`);
+  // Zweiter Versuch ohne CORS: klappt er, ist der Rechner erreichbar und nur das Auslesen gesperrt.
+  const b2 = await tryFetch(`${b.http}/api/state`, 'no-cors');
+  if (b2.ok) {
+    setCheck('http', 'warn', 'Board Manager erreichbar, aber Chrome darf die Antwort nicht lesen (CORS).', 'Kein Problem, solange der Live-Kanal unten klappt.');
+    return 'reach';
+  }
+  log(`/api/state (no-cors) fehlgeschlagen: ${b2.err}`);
+  const p = await lnaPermission();
+  setCheck('http', 'bad', 'Board Manager nicht erreicht.',
+    p === 'denied' ? 'Zugriff auf das lokale Netzwerk ist verweigert, siehe oben.'
+      : 'Prüfen: Läuft Autodarts? Stimmt die IP? Sind Tablet und Laptop im selben WLAN? Hat die Windows-Firewall Autodarts für private Netzwerke zugelassen? Öffnet der Laptop selbst http://localhost:3180?');
+  return 'none';
+}
+
+function testWs(b) {
+  return new Promise((resolve) => {
+    const url = `${b.ws}/api/events`;
+    setCheck('ws', 'wait', `Öffne Live-Kanal ${url} …`);
+    let opened = false, done = false;
+    const finish = (v) => { if (!done) { done = true; resolve(v); } };
+    try { ws = new WebSocket(url); }
+    catch (e) { setCheck('ws', 'bad', 'Live-Kanal ließ sich nicht öffnen.', `${e.name}: ${e.message}`); return finish(false); }
+    const timer = setTimeout(() => { if (!opened) { log('WebSocket: keine Verbindung nach 8 s'); ws.close(); } }, 8000);
+    ws.onopen = () => {
+      opened = true; clearTimeout(timer);
+      setCheck('ws', 'ok', 'Live-Kanal offen (/api/events). Jetzt einen Dart werfen oder herausziehen.');
+      $('stop').disabled = false;
+      finish(true);
+    };
+    ws.onmessage = (ev) => {
+      frames++;
+      if (frames <= 30) log(`Live #${frames}: ${String(ev.data).slice(0, 600)}`);
+      try { showState(JSON.parse(ev.data)); } catch { /* kein JSON */ }
+      if (frames === 1) setCheck('frames', 'ok', 'Daten vom Board Manager empfangen.');
+    };
+    ws.onerror = () => log('WebSocket: Fehler gemeldet');
+    ws.onclose = (ev) => {
+      clearTimeout(timer);
+      log(`WebSocket geschlossen, Code ${ev.code}${ev.reason ? ', ' + ev.reason : ''}`);
+      if (!opened) setCheck('ws', 'bad', 'Live-Kanal nicht erreichbar.', `Code ${ev.code}. Protokoll an Claude schicken.`);
+      else if (ws) setCheck('ws', 'warn', `Live-Kanal wurde getrennt (Code ${ev.code}).`);
+      finish(false);
+    };
+  });
+}
+
+// Findet die Wurfliste in jeder bekannten Form: {throws}, {data:{throws}}, {state:{throws}}.
+function findState(obj, depth = 0) {
+  if (!obj || typeof obj !== 'object' || depth > 4) return null;
+  if (Array.isArray(obj.throws)) return obj;
+  for (const v of Object.values(obj)) { const f = findState(v, depth + 1); if (f) return f; }
+  return null;
+}
+function dartName(t) {
+  // Board Manager ab 2.1.0: flach (segmentName). Davor: verschachtelt (segment.name).
+  const name = t.segmentName ?? t.segment?.name;
+  if (name) return name;
+  const n = t.segmentNumber ?? t.segment?.number, m = t.multiplier ?? t.segment?.multiplier;
+  if (n == null) return '?';
+  if (m === 0) return 'Miss';
+  return (n === 25 ? (m === 2 ? 'Bull' : '25') : ({ 1: 'S', 2: 'D', 3: 'T' }[m] || '') + n);
+}
+function showState(obj) {
+  const s = findState(obj);
+  if (!s) return;
+  for (let i = 0; i < 3; i++) $('d' + i).textContent = s.throws[i] ? dartName(s.throws[i]) : '';
+  const parts = [];
+  if (s.status) parts.push(`Status: ${s.status}`);
+  if (s.event) parts.push(`Ereignis: ${s.event}`);
+  if (s.connected != null) parts.push(s.connected ? 'mit Autodarts verbunden' : 'nicht mit Autodarts verbunden');
+  if (s.running != null) parts.push(s.running ? 'Erkennung läuft' : 'Erkennung gestoppt');
+  $('bstatus').textContent = parts.join(' · ') || 'Daten empfangen.';
+}
+
+function startPolling(b) {
+  log('Live-Kanal geht nicht, frage /api/state jede Sekunde ab.');
+  pollTimer = setInterval(async () => {
+    const a = await tryFetch(`${b.http}/api/state`, 'cors');
+    if (a.ok && a.r.ok) { try { showState(await a.r.json()); } catch { /* ignorieren */ } }
+  }, 1000);
+  $('stop').disabled = false;
+}
+
+function stopAll() {
+  if (!pollTimer && !ws) return;
+  if (pollTimer) { clearInterval(pollTimer); pollTimer = null; }
+  if (ws) { const w = ws; ws = null; w.close(); }
+  $('stop').disabled = true;
+  log('Getrennt.');
+}
+
+async function run() {
+  stopAll();
+  checks.clear(); frames = 0;
+  const b = base();
+  if (!/^[\w.-]+$/.test(b.ip)) { await showEnvironment(); setCheck('ip', 'bad', 'Bitte die IP-Adresse des Laptops eintragen.'); return; }
+  localStorage.setItem('ocheAutodartsIp', b.ip);
+  localStorage.setItem('ocheAutodartsPort', b.port);
+  if (!/^\d{1,3}(\.\d{1,3}){3}$/.test(b.ip) && !b.ip.endsWith('.local') && b.ip !== 'localhost')
+    setCheck('ip', 'warn', 'Das sieht nicht nach einer Zahlen-IP aus.', 'Chrome lässt den Live-Kanal von https-Seiten nur zu IP-Adressen oder .local-Namen zu.');
+  $('go').disabled = true;
+  await showEnvironment();
+  const http = await testHttp(b);
+  const wsOk = await testWs(b);
+  if (!wsOk && http === 'full') startPolling(b);
+  await showEnvironment(); // Berechtigung kann sich durch den Dialog geändert haben
+  const verdict = wsOk ? ['ok', 'Ergebnis: Verbindung steht. Oche kann Autodarts auf diesem Gerät erreichen.']
+    : http === 'full' ? ['warn', 'Ergebnis: Anbindung möglich über Abfrage im Sekundentakt. Protokoll an Claude schicken.']
+    : http === 'reach' ? ['warn', 'Ergebnis: Rechner erreichbar, Daten noch nicht lesbar. Protokoll an Claude schicken.']
+    : ['bad', 'Ergebnis: Keine Verbindung. Hinweise oben prüfen, dann Protokoll an Claude schicken.'];
+  setCheck('verdict', ...verdict);
+  $('go').disabled = false;
+}
+
+$('ip').value = localStorage.getItem('ocheAutodartsIp') || '';
+$('port').value = localStorage.getItem('ocheAutodartsPort') || '3180';
+$('go').addEventListener('click', run); // Klick nötig: Chrome zeigt den Netzwerk-Dialog nur nach einer Nutzeraktion.
+$('stop').addEventListener('click', stopAll);
+$('copy').addEventListener('click', async () => {
+  const text = logLines.join('\n');
+  try { await navigator.clipboard.writeText(text); $('copy').textContent = 'Kopiert ✓'; }
+  catch { const r = document.createRange(); r.selectNodeContents($('log')); getSelection().removeAllRanges(); getSelection().addRange(r); $('copy').textContent = 'Markiert, jetzt kopieren'; }
+  setTimeout(() => { $('copy').textContent = 'Protokoll kopieren'; }, 2500);
+});
+showEnvironment();
+</script>
+</body>
+</html>
