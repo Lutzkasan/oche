@@ -220,7 +220,7 @@ function cotrainNote(s) {
   const ids = s.players.filter((id) => !player(id).bot);
   if (!ids.length || S.view === 'tourSetup') return '';
   const weak = weakFor(ids, S.games, s.ctLevel);
-  return `<p class="muted small">${weak.length ? tr('Kommt öfter dran: {x}', { x: weak.slice(0, 12).join(', ') + (weak.length > 12 ? ' …' : '') }) : tr('Die Reste sind zufällig, bis Oche in dieser Stufe Problemzahlen kennt. Deine X01-Spiele mit Double Out zählen dafür mit.')}</p>`;
+  return `<p class="muted small">${weak.length ? tr('Kommt öfter dran: {x}', { x: weak.slice(0, 12).join(', ') + (weak.length > 12 ? ' …' : '') }) : tr('Die Reste sind zufällig, bis Darthur in dieser Stufe Problemzahlen kennt. Deine X01-Spiele mit Double Out zählen dafür mit.')}</p>`;
 }
 
 // „0 oder drunter": Ab welchem Wurf checkt ein einzelner Dart den Rest? Leer, solange kein Dart reicht.

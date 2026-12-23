@@ -18,7 +18,7 @@ import {
   dialog, toast, flash, clearFlash, seg, stepper, isBot, nameHtml, botIcon, sides, sideOf, sideIds, sideCount, isWinner,
 } from './ui.js';
 
-export const APP_VERSION = '0.19.1';
+export const APP_VERSION = '0.19.2';
 export const BUILD = 'dev'; // setzt tools/build.mjs beim Deploy
 const BACKUP_DAYS = 7;
 // Alles, was die App außerhalb von IndexedDB ablegt. Zurücksetzen löscht genau diese Schlüssel.
@@ -132,7 +132,7 @@ function fatal(e) {
     <p>${tr('Deine Daten sind unverändert gespeichert. Zieh eine Sicherung, bevor du etwas anderes versuchst.')}</p>
     <div class="btn-row"><button class="btn primary" data-a="nav" data-v="home">${tr('Zur Startseite')}</button>
     <button class="btn" data-a="exportFile">${tr('Sicherung als Datei speichern')}</button></div>
-    <footer class="foot">Oche ${APP_VERSION} · Build ${BUILD}</footer></main>`;
+    <footer class="foot">Darthur ${APP_VERSION} · Build ${BUILD}</footer></main>`;
 }
 
 // Fehler in einer Aktion (Tippen auf einen Knopf): betroffene Spiele beiseitelegen, sonst den Fehler melden.
@@ -150,7 +150,7 @@ const swatches = (sel, action) => `<div class="swatches">${COLORS.map((c) => `<b
 // Neue Profile bekommen die erste Farbe, die kein sichtbares Profil trägt
 const nextColor = () => { const used = new Set(visiblePlayers().map((p) => p.color)); return COLORS.find((c) => !used.has(c)) || COLORS[S.players.length % COLORS.length]; };
 
-// Logo „Turnierscheibe". Die Geometrie steht nur in tools/make-icons.py, das icons/logo.svg und die App-Icons erzeugt.
+// Logo „König Darthur". Die Geometrie steht nur in tools/make-icons.py, das icons/logo.svg und die App-Icons erzeugt.
 const logo = () => '<img src="icons/logo.svg" class="logo" alt="">';
 
 function backupBanner() {
@@ -178,7 +178,7 @@ function viewHome() {
   const openTours = tours.filter(([, x]) => !x.done).sort(([a], [b]) => b.updatedAt - a.updatedAt);
   const more = Object.values(MODES).filter((u) => u.group !== 'classic').length;
   return `<main class="home"><div class="home-main">
-    <header class="brand">${logo()}<div><h1>Oche</h1><span>Dart Counter</span></div></header>
+    <header class="brand">${logo()}<div><h1>Darthur</h1><span>Dart Counter</span></div></header>
     ${backupBanner()}
     <nav class="tiles">
       <button class="tile big" data-a="nav" data-v="setup"><span class="t-ico">▶</span><b>${tr('Neues Spiel')}</b><span>X01 · Cricket · ${tr('{n} Party- und Trainingsspiele', { n: more })}</span></button>
@@ -727,7 +727,7 @@ const awardText = (id) => ({
   leg30: [tr('501 in 30 Darts'), tr('Ein Leg 501 mit höchstens 30 Darts gewinnen')], leg21: [tr('501 in 21 Darts'), tr('Ein Leg 501 mit höchstens 21 Darts gewinnen')], leg15: [tr('501 in 15 Darts'), tr('Ein Leg 501 mit höchstens 15 Darts gewinnen')],
   nine: [tr('Neun Marks'), tr('Beim Cricket neun Marks in einer Runde')], shanghai: ['Shanghai', tr('Single, Double und Triple einer Zahl in einer Runde, bei Shanghai oder der JDC Challenge')],
   ace: [tr('Hole in One'), tr('Beim Golf ein Loch mit einem Schlag')], bobs: [tr('Bob überlebt'), tr("Bob's 27 bis zum Ende spielen, ohne auszuscheiden")],
-  modes10: [tr('Vielseitig'), tr('Zehn verschiedene Spiele beendet')], modesAll: [tr('Alles gespielt'), tr('Jedes Spiel in Oche einmal beendet')],
+  modes10: [tr('Vielseitig'), tr('Zehn verschiedene Spiele beendet')], modesAll: [tr('Alles gespielt'), tr('Jedes Spiel in Darthur einmal beendet')],
   win1: [tr('Erster Sieg'), tr('Ein Match gegen einen Gegner gewinnen')], win25: [tr('25 Siege'), tr('25 Matches gegen Gegner gewinnen')], win100: [tr('100 Siege'), tr('100 Matches gegen Gegner gewinnen')],
   streak5: [tr('Fünf in Folge'), tr('Fünf Matches nacheinander gewinnen')], streak10: [tr('Zehn in Folge'), tr('Zehn Matches nacheinander gewinnen')],
   team: [tr('Teamsieg'), tr('Ein Match im Zweierteam gewinnen')], bot50: [tr('Bot 50 besiegt'), tr('Gegen einen Bot ab Stärke 50 gewinnen')], bot80: [tr('Bot 80 besiegt'), tr('Gegen einen Bot ab Stärke 80 gewinnen')],
@@ -820,7 +820,7 @@ function viewTraining() {
       <p class="muted small">${tr('Der Plan gilt bis Sonntag und beruht auf deinen Spielen bis zum letzten Sonntag. Die Bot-Stärke ist eine Schätzung, mit der sich die Bereiche vergleichen lassen.')}</p></section>
     <section><h3 class="sec">${tr('Deine Problemzahlen')} <small>${tr('Reste, die du seltener checkst als andere der gleichen Stufe')}</small></h3>
       ${weak.length ? `<div class="weak">${['easy', 'mid', 'hard'].map((b) => [b, weak.filter((x) => x.band === b).slice(0, 6)]).filter(([, l]) => l.length).map(([b, l]) => `<div><h4>${{ easy: '2–40', mid: '41–100', hard: '101–170' }[b]}</h4><div class="weak-l">${l.map((x) => `<span class="weak-n"><b>${x.rest}</b><small>${tr('{a} von {b}', { a: x.hits, b: x.tries })}</small></span>`).join('')}</div></div>`).join('')}</div>`
-    : `<p class="muted">${tr('Noch keine. Oche braucht je Rest mindestens drei Versuche, aus X01 mit Double Out, 121 oder dem Checkout-Trainer.')}</p>`}</section>
+    : `<p class="muted">${tr('Noch keine. Darthur braucht je Rest mindestens drei Versuche, aus X01 mit Double Out, 121 oder dem Checkout-Trainer.')}</p>`}</section>
     <section><h3 class="sec">${tr('Fortschritt')} <small>${tr('aktueller Wert gegen die Würfe davor')}</small></h3><div class="drills">${all.map(prog).join('')}</div></section>
   </main>`;
 }
@@ -917,10 +917,10 @@ function viewData() {
     ${storageCard}
     <section class="card danger-zone">
       <h3>${tr('Zurücksetzen')}</h3>
-      <p>${tr('Löscht alle Spieler, Spiele, Turniere und Einstellungen auf diesem Tablet. Danach startet Oche wie neu installiert. Eine Sicherung, die du danach importierst, holt alles zurück.')}</p>
+      <p>${tr('Löscht alle Spieler, Spiele, Turniere und Einstellungen auf diesem Tablet. Danach startet Darthur wie neu installiert. Eine Sicherung, die du danach importierst, holt alles zurück.')}</p>
       <div class="btn-row"><button class="btn danger" data-a="reset">${tr('Alles zurücksetzen')}</button></div>
     </section>
-    <footer class="foot">Oche ${APP_VERSION} · Build ${BUILD}</footer>
+    <footer class="foot">Darthur ${APP_VERSION} · Build ${BUILD}</footer>
   </main>`;
 }
 
@@ -1233,11 +1233,11 @@ function addPlayer(name, color = nextColor(), bot = null) {
 // Grenze: Ein abgeschlossenes Teilen sagt nicht, ob die Datei am Ziel gespeichert wurde. Das meldet Android nicht.
 async function doExport(share) {
   const data = await db.exportAll();
-  const base = `${tr('oche-sicherung')}-${isoDay(Date.now())}`;
+  const base = `${tr('darthur-sicherung')}-${isoDay(Date.now())}`;
   const json = JSON.stringify(data);
   const file = share ? new File([json], base + '.txt', { type: 'text/plain' }) : new File([json], base + '.json', { type: 'application/json' });
   if (share && navigator.canShare?.({ files: [file] })) {
-    try { await navigator.share({ files: [file], title: tr('Oche-Sicherung'), text: tr('Oche-Sicherung vom {d}', { d: day(Date.now()) }) }); }
+    try { await navigator.share({ files: [file], title: tr('Darthur-Sicherung'), text: tr('Darthur-Sicherung vom {d}', { d: day(Date.now()) }) }); }
     catch (e) { if (e.name === 'AbortError') return false; toast(tr('Teilen fehlgeschlagen. Die Sicherung wird stattdessen als Datei gespeichert.')); download(file); }
   } else {
     if (share) toast(tr('Dieser Browser kann keine Dateien teilen. Die Sicherung wird als Datei gespeichert.'));
@@ -1573,7 +1573,7 @@ const A = {
       await loadAll();
       S.view = 'home';
       render();
-      toast(tr('Oche ist zurückgesetzt.'));
+      toast(tr('Darthur ist zurückgesetzt.'));
     } catch (e) {
       dialog({ title: tr('Zurücksetzen fehlgeschlagen'), text: esc(e.message) });
     }

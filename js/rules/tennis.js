@@ -1,4 +1,4 @@
-// Tennis (darts501, dolfdarts, darthelp, ab 0.16.0): genau zwei Seiten. Ein Leg in Oche ist ein Satz.
+// Tennis (darts501, dolfdarts, darthelp, ab 0.16.0): genau zwei Seiten. Ein Leg in Darthur ist ein Satz.
 // Punkt: Gespielt wird auf einer Hälfte der Scheibe, links 5 bis 19, rechts 1 bis 17. 20 und 3 sind das Netz und gehören
 //   zu keiner Hälfte. Jedes Spiel beginnt links, danach wechselt die Hälfte mit jedem Punkt.
 //   Aufschlag: Die erste getroffene Zahl der Hälfte ist das Ziel. Trifft der erste Dart ein Doppel, ist das ein Ass, der

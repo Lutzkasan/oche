@@ -1,7 +1,7 @@
 // Castle (darthelp, ab 0.16.0): Jede Seite hat eine eigene Zahl (cfg.numbers) und baut mit Treffern darauf eine Burg.
 // Single 1, Double 2, Triple 3 Steine. Treffer auf die Zahl eines anderen reißen dort genauso viele Steine ab, nie unter 0.
 // Wer zuerst cfg.goal Steine hat (Quelle: 15), gewinnt sofort. Niemand scheidet aus.
-// Die Quelle lässt die Zahl mit der schwachen Hand werfen. Oche lost sie wie bei Killer je Leg aus (drawNumbers).
+// Die Quelle lässt die Zahl mit der schwachen Hand werfen. Darthur lost sie wie bei Killer je Leg aus (drawNumbers).
 // 10 Steine: kürzere Fassung ohne Quelle.
 import { starts } from './start.js';
 import { drawNumbers } from './killer.js';

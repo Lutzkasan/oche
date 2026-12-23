@@ -348,7 +348,7 @@ const HELP_DE = {
     example: 'Du hast die 8 und triffst T8 und 8: vier Steine. Dein dritter Dart landet in der Zahl deines Gegners: Er verliert einen Stein.',
   },
   tennis: {
-    goal: 'Gewinne einen Satz wie beim Tennis. Ein Leg in Oche ist hier ein Satz.',
+    goal: 'Gewinne einen Satz wie beim Tennis. Ein Leg in Darthur ist hier ein Satz.',
     turn: 'Jeder Punkt läuft auf einer Hälfte der Scheibe: links 5, 12, 9, 14, 11, 8, 16, 7, 19, rechts 1, 18, 4, 13, 6, 10, 15, 2, 17. Jedes Spiel beginnt links, danach wechselt die Hälfte mit jedem Punkt. Aufschlag: Die erste Zahl, die du in der Hälfte triffst, ist das Ziel. Alle Treffer darauf zählen, Single 1, Double 2, Triple 3. Dann wirft der andere drei Darts auf dasselbe Ziel.',
     score: 'Der Rückschlag gewinnt den Punkt, wenn er mehr zählt als der Aufschlag. Zählt er weniger, geht der Punkt an den Aufschläger. Bei gleicher Zahl wird der Punkt wiederholt. Treffen die ersten beiden Darts beim Aufschlag die Hälfte nicht, ist das ein Doppelfehler und der Punkt ist weg. Die 20 und die 3 sind das Netz und gehören zu keiner Hälfte. Genau zwei Spieler oder zwei Teams.',
     win: 'Gezählt wird 15, 30, 40, Spiel. Bei 40:40 geht es aufs Bull: Wer zuerst 3 Punkte hat, gewinnt das Spiel. Die 25 zählt 1, Bull 2. Nach jedem Spiel wechselt der Aufschlag. Steht es im Satz 3:3 (lang: 6:6), entscheidet ein Tiebreak aufs Bull bis 3 Punkte (lang: bis 7 mit zwei Punkten Vorsprung).',
@@ -433,14 +433,14 @@ const HELP_DE = {
     example: 'Ziel 121: T20, T11, D14 ist ein Check in drei Darts. Dein nächstes Ziel ist 122 und 121 ist gesichert.',
   },
   cotrain: {
-    goal: 'Checke den Rest, den Oche dir vorgibt, mit drei Darts.',
+    goal: 'Checke den Rest, den Darthur dir vorgibt, mit drei Darts.',
     turn: 'Du bekommst einen Rest und genau eine Runde. Du zählst wie in X01 herunter, der letzte Dart muss ein Doppel oder Bull sein. Danach kommt der nächste Rest, egal ob du gecheckt hast.',
-    score: 'Jeder Check zählt 1. Ein Bust oder drei Darts ohne Check beenden die Aufgabe ohne Punkt. Reste, die du selten schaffst, kommen öfter dran: Etwa jede zweite Aufgabe ist eine deiner Problemzahlen, sobald Oche welche kennt.',
+    score: 'Jeder Check zählt 1. Ein Bust oder drei Darts ohne Check beenden die Aufgabe ohne Punkt. Reste, die du selten schaffst, kommen öfter dran: Etwa jede zweite Aufgabe ist eine deiner Problemzahlen, sobald Darthur welche kennt.',
     win: 'Nach allen Aufgaben gewinnt, wer mehr gecheckt hat. Alle bekommen dieselben Reste. Gleichstand geht ins Stechen mit je einem weiteren Rest. Ab der vierten Stechrunde kommen leichte Reste von 2 bis 40.',
     opts: {
       ctCount: 'Wie viele Reste jeder bekommt.',
       ctLevel: 'Leicht: 2 bis 40. Mittel: 41 bis 100. Schwer: 101 bis 170, ohne die Zahlen, die sich mit drei Darts nicht checken lassen. Gemischt: von allem etwas.',
-      ctHint: 'Ja: Oche zeigt den üblichen Weg. Nein: Du überlegst selbst. Im Spiel blendest du ihn jederzeit ein und aus.',
+      ctHint: 'Ja: Darthur zeigt den üblichen Weg. Nein: Du überlegst selbst. Im Spiel blendest du ihn jederzeit ein und aus.',
     },
     example: 'Rest 68: T20 und D4 checken mit zwei Darts. Triffst du nur die 20, bleiben 48: 16 und D16 retten die Aufgabe.',
   },

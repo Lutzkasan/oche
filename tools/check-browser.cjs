@@ -445,7 +445,11 @@ async function trainCheck(browser, { w, h, locale, tag, german }) {
     await page.goto(URL);
     await page.waitForSelector('.foot');
     const tag = `${w}x${h}`;
-    ok(`${tag} Fußzeile 0.19.1`, (await page.textContent('.foot')).includes("0.19.1"));
+    ok(`${tag} Fußzeile 0.19.2`, (await page.textContent('.foot')).includes("0.19.2"));
+    ok(`${tag} Name Darthur in Titel, Kopf und Manifest`, (await page.title()) === 'Darthur' && (await page.textContent('.brand h1')) === 'Darthur'
+      && await page.evaluate(async () => (await (await fetch('manifest.webmanifest')).json()).short_name) === 'Darthur');
+    ok(`${tag} kein „Oche“ mehr auf der Startseite`, !/\boche\b/i.test(await page.textContent('main')));
+    ok(`${tag} Logo lädt`, await page.evaluate(() => { const i = document.querySelector('.brand .logo'); return i.complete && i.naturalWidth > 0; }));
     // Testdaten: zwei Spieler, X01-Spiele auf 301 und 501 (beendet)
     await page.evaluate(async () => {
       const db = await new Promise((r, j) => { const q = indexedDB.open('oche'); q.onsuccess = () => r(q.result); q.onerror = j; });
@@ -842,7 +846,7 @@ async function trainCheck(browser, { w, h, locale, tag, german }) {
     await page.goto(URL); await page.waitForSelector('.foot');
     // Deutsche Spuren: Umlaute, deutsche Anführungszeichen, häufige Wörter. Namen der Testspieler sind neutral.
     const home = await page.textContent('body');
-    ok(`${tag} Gerätesprache: Startseite übersetzt`, home.includes(L.word) && /Versi[oó]n 0\.19\.1/.test(home) && !germanIn(home), germanIn(home));
+    ok(`${tag} Gerätesprache: Startseite übersetzt`, home.includes(L.word) && /Versi[oó]n 0\.19\.2/.test(home) && !germanIn(home), germanIn(home));
     ok(`${tag} html lang=${L.code}`, await page.evaluate(() => document.documentElement.lang) === L.code);
     await page.evaluate(async () => {
       const db = await new Promise((r, j) => { const q = indexedDB.open('oche'); q.onsuccess = () => r(q.result); q.onerror = j; });

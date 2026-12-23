@@ -1,6 +1,6 @@
 {
-  "name": "Oche – Dart Counter",
-  "short_name": "Oche",
+  "name": "Darthur – Dart Counter",
+  "short_name": "Darthur",
   "description": "Dartzähler für X01, Cricket und über 25 Party- und Trainingsspiele, mit Profilen und Statistik",
   "lang": "de",
   "id": "./",
@@ -12,8 +12,8 @@
   "background_color": "#0e1113",
   "theme_color": "#0e1113",
   "icons": [
-    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
-    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
-    { "src": "icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+    { "src": "icons/darthur-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icons/darthur-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icons/darthur-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
   ]
 }

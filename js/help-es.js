@@ -343,7 +343,7 @@ export const HELP_ES = {
     example: 'Tienes el 8 y aciertas T8 y 8: cuatro ladrillos. Tu tercer dardo cae en el número de tu rival: pierde un ladrillo.',
   },
   tennis: {
-    goal: 'Gana un set como en el tenis. Aquí, un leg de Oche es un set de tenis.',
+    goal: 'Gana un set como en el tenis. Aquí, un leg de Darthur es un set de tenis.',
     turn: 'Cada punto se juega en una mitad de la diana: izquierda 5, 12, 9, 14, 11, 8, 16, 7, 19, derecha 1, 18, 4, 13, 6, 10, 15, 2, 17. Cada juego empieza a la izquierda y después la mitad cambia con cada punto. Saque: el primer número que aciertas en la mitad es el objetivo. Cuentan todos los aciertos en él, simple 1, doble 2, triple 3. Después el otro lado lanza tres dardos al mismo objetivo.',
     score: 'El resto gana el punto si suma más que el saque. Si suma menos, el punto es para quien saca. Si suman lo mismo, el punto se repite. Si los dos primeros dardos del saque no aciertan la mitad, es una doble falta y se pierde el punto. El 20 y el 3 son la red y no pertenecen a ninguna mitad. Exactamente dos jugadores o dos equipos.',
     win: 'Se cuenta 15, 30, 40, juego. Con 40-40 se lanza al Bull: gana el juego quien llega antes a 3 puntos. El 25 cuenta 1, el Bull 2. El saque cambia después de cada juego. Con 3-3 en el set (largo: 6-6) decide un tiebreak al Bull a 3 puntos (largo: a 7 con dos puntos de ventaja).',
@@ -428,14 +428,14 @@ export const HELP_ES = {
     example: 'Objetivo 121: T20, T11, D14 es un cierre en tres dardos. Tu próximo objetivo es 122 y el 121 queda fijado.',
   },
   cotrain: {
-    goal: 'Cierra con tres dardos el resto que te da Oche.',
+    goal: 'Cierra con tres dardos el resto que te da Darthur.',
     turn: 'Recibes un resto y exactamente una ronda. Restas como en X01 y el último dardo tiene que ser un doble o el Bull. Después llega el siguiente resto, hayas cerrado o no.',
-    score: 'Cada cierre cuenta 1. Un bust o tres dardos sin cierre terminan el ejercicio sin punto. Los restos que cierras pocas veces salen más a menudo: más o menos uno de cada dos es uno de tus números difíciles, en cuanto Oche conoce alguno.',
+    score: 'Cada cierre cuenta 1. Un bust o tres dardos sin cierre terminan el ejercicio sin punto. Los restos que cierras pocas veces salen más a menudo: más o menos uno de cada dos es uno de tus números difíciles, en cuanto Darthur conoce alguno.',
     win: 'Después de todos los ejercicios gana quien tenga más cierres. Todos reciben los mismos restos. Un empate va a un desempate con un resto más para cada uno. A partir de la cuarta ronda de desempate salen restos fáciles, de 2 a 40.',
     opts: {
       ctCount: 'Cuántos restos recibe cada jugador.',
       ctLevel: 'Fácil: de 2 a 40. Media: de 41 a 100. Difícil: de 101 a 170, sin los números que no se pueden cerrar con tres dardos. Mixta: un poco de todo.',
-      ctHint: 'Sí: Oche muestra el camino habitual. No: lo piensas tú. Durante la partida puedes mostrarlo y ocultarlo cuando quieras.',
+      ctHint: 'Sí: Darthur muestra el camino habitual. No: lo piensas tú. Durante la partida puedes mostrarlo y ocultarlo cuando quieras.',
     },
     example: 'Resto 68: T20 y D4 cierran con dos dardos. Si solo aciertas el 20, quedan 48: 16 y D16 salvan el ejercicio.',
   },

@@ -1,4 +1,6 @@
-# Oche – Dart Counter
+# Darthur – Dart Counter
+
+Bis 0.19.1 hieß die App Oche. Repository, Adresse (`/oche/`) und die internen Speichernamen heißen weiter `oche`, damit Spieldaten, Installation und alte Sicherungen erhalten bleiben.
 
 Web-App (PWA) für das Android-Tablet: X01 und Cricket sowie 31 Party- und Trainingsspiele, Spielerprofile, Statistik und Export/Import für den Gerätewechsel. Jeder Modus erklärt seine Regeln in der App (Knopf „Regeln" im Setup und im Spielmenü ☰). Läuft nach der Installation offline, im Hoch- und im Querformat (quer mit zweispaltigen Seiten).
 
@@ -92,7 +94,7 @@ Wo sich Quellen widersprechen, ist die Abweichung eine Setup-Option. Wo keine Qu
 - Gotcha: Ziel 201/301/501, Überwerfen Bust (WDF, darthelp) oder Rest zurück (darthelp, Arachnid), Finish beliebig oder Doppel (WDF).
 - Shove Ha'penny: Bull mit (darts501) oder ohne (WDF). Überzählige Marks gehen an einen Gegner, der das Feld braucht (beide).
 - JDC Challenge: Standard (WDF, GoDartsPro) oder Lang mit 5 Durchgängen (mydartpfeil).
-- Checkout-Trainer (ab 0.19.0): eigenes Spiel ohne Regelquelle. Oche gibt einen Rest vor, dafür hast du eine Runde, Double Out. 10 oder 20 Aufgaben, leicht (2–40), mittel (41–100), schwer (101–170) oder gemischt. Alle Spieler bekommen dieselben Reste. Meiste Checks gewinnen, bei Gleichstand Stechen. Etwa die Hälfte der Aufgaben sind Problemzahlen (siehe Training).
+- Checkout-Trainer (ab 0.19.0): eigenes Spiel ohne Regelquelle. Darthur gibt einen Rest vor, dafür hast du eine Runde, Double Out. 10 oder 20 Aufgaben, leicht (2–40), mittel (41–100), schwer (101–170) oder gemischt. Alle Spieler bekommen dieselben Reste. Meiste Checks gewinnen, bei Gleichstand Stechen. Etwa die Hälfte der Aufgaben sind Problemzahlen (siehe Training).
 - Shooting Gallery: Ab 0.10.0 Option „Ziele: 121–130 / Eigene“ (Wunsch des Nutzers). Eigene: bis zu 20 Ziele von 2 bis 501 über ein Ziffernfeld im Setup, gespielt in dieser Reihenfolge, Stechen mit dem letzten Ziel + 1 (ANNAHME). Ø Punkte, Bestwert und Verlauf zählen nur Spiele mit 121–130 (ANNAHME), die Checkout-Quote alle.
 - Shooting Gallery: Punktetabelle nach GoDartsPro. Ab 0.8.0 zwei Optionen (Wunsch aus dem Tablet-Test): Überwerfen „Checkt“ (Vorgabe, 0 oder drunter reicht) oder „Bust“ (genau 0, bis 0.8.1 „Ziel: 0 oder drunter / Genau auf 0“ beschriftet), Finish „Beliebig“ (Vorgabe), Double Out oder Master Out. Der Dart, der checkt, muss die Finish-Regel erfüllen, sonst Bust wie in X01. Spiele bis 0.7.1 rechnen weiter mit Double Out auf genau 0. UNSICHER: Ob die Quelle ein Doppel verlangt, ist nicht nachgeprüft.
 - Baseball: 9 Innings, Inning n zählt nur die n, Single/Double/Triple = 1/2/3 Runs, nicht mit der Inning-Nummer malgenommen (GLD Products, darts501, dartspiks). Gleichstand: Extra-Innings auf Bull mit 25 = 1 und Bull = 2 (darts501, dartspiks) oder weiter mit 10, 11 … (GLD als zweite Möglichkeit). Option „7th Inning Catch": ohne Run im 7. Inning halbiert (darts501, getgamesgo). ANNAHME: abgerundet.
@@ -107,7 +109,7 @@ Wo sich Quellen widersprechen, ist die Abweichung eine Setup-Option. Wo keine Qu
 - Scram: 1–20 + Bull (GLD, dolfdarts, china-tungsten-dart) oder nur 1–20 (darts501 und darts-uk als „Scam", dartspiks). Jeder Treffer des Stoppers schließt die Zahl. Gleichstand: je ein Dart aufs Bull (dolfdarts). ANNAHME: Bull schlägt 25 schlägt den Rest, weil die Eingabe keinen Abstand kennt.
 - English Cricket (ab 0.15.0): Der Batter bekommt nur, was über 40 je Runde liegt, als Runs. Für den Bowler nimmt 25 ein Wicket, Bull zwei. 10 Wickets (dolfdarts, GLD, darting.com, Wikipedia, Darts Corner) oder 11 (darts501, darts-uk). Ein Innings je Seite (dolfdarts, GLD) oder zwei (darts501, darts-uk). Bull beim Schlagen zählt Punkte (dolfdarts) oder kostet Wickets (darts501, darts-uk). Variante „Jeder Punkt“ (darts501). Gleichstand ist ein Unentschieden (dolfdarts). ANNAHMEN: Wer das Leg anwirft, schlägt zuerst. Im letzten Innings gewinnt der Batter, sobald er vorn liegt. Mit „Kostet Wickets“ bringt das Bull keine Punkte.
 - Football (ab 0.15.0): Bull bringt den Ball, danach ist jedes Doppel ein Tor, zuerst 10 Tore (darts501, darts-uk, Darts Corner). Option zweimal 25 statt Bull (darts501, darts-uk). 5 Tore sind eine kürzere Fassung ohne Quelle. ANNAHME: Das Bull zum Ballgewinn ist kein Tor. „American Football“ (GLD) ist ein anderes Spiel.
-- Castle (ab 0.16.0): Treffer auf die eigene Zahl bauen 1, 2 oder 3 Steine, Treffer auf fremde Zahlen reißen genauso viele ab, nie unter 0, zuerst 15 (darthelp). Die Quelle lässt die Zahl mit der schwachen Hand werfen, Oche lost sie je Leg aus. 10 Steine sind eine kürzere Fassung ohne Quelle.
+- Castle (ab 0.16.0): Treffer auf die eigene Zahl bauen 1, 2 oder 3 Steine, Treffer auf fremde Zahlen reißen genauso viele ab, nie unter 0, zuerst 15 (darthelp). Die Quelle lässt die Zahl mit der schwachen Hand werfen, Darthur lost sie je Leg aus. 10 Steine sind eine kürzere Fassung ohne Quelle.
 - Tennis (ab 0.16.0): Hälften links und rechts, 20 und 3 als Netz, Ass mit Doppel beim ersten Dart, 40:40 aufs Bull bis 3 (darts501, dolfdarts). Punktverlust, wenn die ersten beiden Aufschlag-Darts die Hälfte verfehlen (darts501, darthelp). Satz kurz: zuerst 4 Spiele, Tiebreak bei 3:3 bis 3. Satz lang: zuerst 6 mit zwei Vorsprung, Tiebreak bei 6:6 bis 7 (darts501). dolfdarts spielt den kurzen Tiebreak bis 7. „Ohne Ass“ nach dolfdarts. ANNAHMEN: Beim Bull ist nur die 50 mit dem ersten Dart ein Ass, auf Bull gibt es keinen Doppelfehler, wer das Leg anwirft, schlägt zuerst auf.
 - 180 Around the Clock (ab 0.16.0): eine Runde je Zahl 1 bis 20, Triple 3, Single und Double 1 (darts501, dolfdarts). Optionen: 21. Runde aufs Bull mit 3 und 1 Punkt (dolfdarts), Runde ohne Treffer friert den Stand ein (darts501). Gleichstand: Stechen aufs Bull. ANNAHME: Eingefrorene werfen im Stechen mit.
 
@@ -197,13 +199,13 @@ Ab 0.18.0 unter **Statistik → Rekorde**. Beides entsteht aus den beendeten, ge
 
 ## Sprache
 
-Oche gibt es auf Deutsch, Englisch (ab 0.13.0, britisches Englisch, „Runde“ heißt „Round“) und Spanisch (ab 0.16.0, Spanisch aus Spanien, „Runde“ heißt „ronda“).
+Darthur gibt es auf Deutsch, Englisch (ab 0.13.0, britisches Englisch, „Runde“ heißt „Round“) und Spanisch (ab 0.16.0, Spanisch aus Spanien, „Runde“ heißt „ronda“).
 
 - Beim ersten Start folgt die Sprache dem Gerät: Ein deutsches Tablet zeigt Deutsch, ein spanisches Spanisch, jede andere Gerätesprache Englisch.
 - Umstellen unter **Daten → Einstellungen → Sprache**. Der Wechsel lädt die App neu, ein laufendes Spiel bleibt erhalten.
 - Gespeichert wird die Wahl als `oche.lang` im Browser. **Zurücksetzen** löscht sie mit.
 - Spielerklärungen und Begriffe gibt es in allen drei Sprachen. Sicherungen enthalten keinen Oberflächentext, eine deutsche Sicherung lässt sich in der englischen App einlesen und umgekehrt. Das Schema änderte sich dadurch nicht.
-- Grenze: Manifest und App-Name gibt es nur einmal. Der Name „Oche – Dart Counter“ passt für alle Sprachen, die Beschreibung im Manifest bleibt deutsch.
+- Grenze: Manifest und App-Name gibt es nur einmal. Der Name „Darthur – Dart Counter“ passt für alle Sprachen, die Beschreibung im Manifest bleibt deutsch.
 - Für Entwickler: Deutscher Text bleibt im Code und steht in `tr('…')` bzw. `trn(n, 'ein…', '{n} …')`. `js/lang/en.js` und `js/lang/es.js` ordnen jedem deutschen Text die Übersetzung zu, `js/help-en.js` und `js/help-es.js` enthalten die Hilfe. Eine weitere Sprache braucht diese zwei Dateien, einen Eintrag in `LANGS`, `DICTS` und `LOCALES` (`js/i18n.js`) und die Auswahl am Ende von `js/help.js`. `node tools/i18n-keys.mjs` listet fehlende und überflüssige Einträge, die Regeltests schlagen bei fehlenden Übersetzungen fehl.
 
 ## Daten

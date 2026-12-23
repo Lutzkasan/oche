@@ -342,7 +342,7 @@ export const HELP_EN = {
     example: 'You have the 8 and hit T8 and 8: four bricks. Your third dart lands in your opponent’s number: they lose one brick.',
   },
   tennis: {
-    goal: 'Win a set as in tennis. One leg in Oche is one tennis set here.',
+    goal: 'Win a set as in tennis. One leg in Darthur is one tennis set here.',
     turn: 'Every point is played on one half of the board: left 5, 12, 9, 14, 11, 8, 16, 7, 19, right 1, 18, 4, 13, 6, 10, 15, 2, 17. Every game starts on the left, then the half changes with every point. Serve: the first number you hit in the half is the target. All hits on it count, single 1, double 2, treble 3. Then the other side throws three darts at the same target.',
     score: 'The return wins the point if it scores more than the serve. If it scores less, the point goes to the server. If both score the same, the point is replayed. If the first two darts of the serve miss the half, that is a double fault and the point is lost. The 20 and the 3 are the net and belong to neither half. Exactly two players or two teams.',
     win: 'The count is 15, 30, 40, game. At 40–40 you throw at the Bull: whoever has 3 points first wins the game. 25 counts 1, the Bull 2. The serve changes after every game. If the set is level at 3–3 (long: 6–6), a tiebreak at the Bull to 3 points decides (long: to 7 with a lead of two points).',
@@ -427,14 +427,14 @@ export const HELP_EN = {
     example: 'Target 121: T20, T11, D14 is a check in three darts. Your next target is 122 and 121 is locked.',
   },
   cotrain: {
-    goal: 'Check out the finish Oche gives you with three darts.',
+    goal: 'Check out the finish Darthur gives you with three darts.',
     turn: 'You get a finish and exactly one round. You count down as in X01, the last dart must be a double or the Bull. Then the next finish comes up, whether you checked out or not.',
-    score: 'Every check counts 1. A bust or three darts without a check end the task without a point. Finishes you rarely make come up more often: about every second task is one of your problem numbers, as soon as Oche knows some.',
+    score: 'Every check counts 1. A bust or three darts without a check end the task without a point. Finishes you rarely make come up more often: about every second task is one of your problem numbers, as soon as Darthur knows some.',
     win: 'After all tasks the player with more checks wins. Everyone gets the same finishes. A tie goes to a tiebreak with one more finish each. From the fourth tiebreak round on, the finishes are easy ones from 2 to 40.',
     opts: {
       ctCount: 'How many finishes everyone gets.',
       ctLevel: 'Easy: 2 to 40. Medium: 41 to 100. Hard: 101 to 170, without the numbers that cannot be checked out with three darts. Mixed: some of each.',
-      ctHint: 'Yes: Oche shows the usual route. No: you work it out yourself. During the game you can show and hide it at any time.',
+      ctHint: 'Yes: Darthur shows the usual route. No: you work it out yourself. During the game you can show and hide it at any time.',
     },
     example: '68 left: T20 and D4 check out with two darts. If you only hit the 20, 48 is left: 16 and D16 save the task.',
   },

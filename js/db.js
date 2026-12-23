@@ -2,6 +2,8 @@
 import { RULES, replay } from './engine.js';
 import { validHandicap } from './handicap.js';
 import { tr } from './i18n.js';
+// Die App hieß bis 0.19.1 Oche. DB_NAME, die localStorage-Schlüssel 'oche.*' und die Kennung app: 'oche' in Sicherungen
+// bleiben so: Eine Umbenennung würde vorhandene Spieldaten und alte Sicherungen unlesbar machen.
 const DB_NAME = 'oche';
 const DB_VERSION = 2; // 2 (0.17.0): Speicher tours. Eine ältere App kann die Datenbank danach nicht mehr öffnen.
 // Speicher, die Export, Import und Zurücksetzen gemeinsam durchgehen
@@ -187,7 +189,7 @@ export async function exportAll() {
 // Lösch-Vermerke werden wie Einträge zusammengeführt: der neuere Stand gewinnt, ob Vermerk oder Eintrag.
 export async function importAll(data) {
   if (!data || data.app !== 'oche' || !Array.isArray(data.players) || !Array.isArray(data.games)) {
-    throw new Error(tr('Das ist keine Oche-Sicherung.'));
+    throw new Error(tr('Das ist keine Darthur-Sicherung.'));
   }
   // Object.hasOwn statt RULES[m]: Ein Modus namens 'constructor' fände sonst die geerbte Eigenschaft und gälte als bekannt.
   const unknown = [...new Set([...data.games, ...(Array.isArray(data.tours) ? data.tours : [])].filter((g) => g && typeof g.id === 'string' && !isDeleted(g) && typeof g.mode === 'string').map((g) => g.mode).filter((m) => !Object.hasOwn(RULES, m)))];

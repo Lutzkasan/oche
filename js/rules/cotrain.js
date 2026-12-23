@@ -1,4 +1,4 @@
-// Checkout-Trainer (ab 0.19.0, Auftrag des Nutzers vom 22.12.2026): Oche gibt einen Rest vor, dafür gibt es genau eine
+// Checkout-Trainer (ab 0.19.0, Auftrag des Nutzers vom 22.12.2026): Darthur gibt einen Rest vor, dafür gibt es genau eine
 // Aufnahme (drei Darts), Double Out. Danach kommt der nächste Rest. Nach cfg.count Aufgaben je Spieler gewinnt, wer mehr
 // gecheckt hat. Gleichstand → Stechen mit je einer weiteren Aufgabe. Eigenes Spiel ohne Regelquelle.
 //   level: 'easy' 2–40, 'mid' 41–100, 'hard' 101–170, 'mix' = je Aufgabe erst eine dieser drei Stufen, dann ein Rest daraus.
