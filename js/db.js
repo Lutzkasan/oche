@@ -1,8 +1,11 @@
-// IndexedDB-Speicher: players, games, meta. Export/Import als JSON für den Gerätewechsel.
+// IndexedDB-Speicher: players, games, tours (Turniere, ab 0.17.0), meta. Export/Import als JSON für den Gerätewechsel.
 import { RULES, replay } from './engine.js';
+import { validHandicap } from './handicap.js';
 import { tr } from './i18n.js';
 const DB_NAME = 'oche';
-const DB_VERSION = 1;
+const DB_VERSION = 2; // 2 (0.17.0): Speicher tours. Eine ältere App kann die Datenbank danach nicht mehr öffnen.
+// Speicher, die Export, Import und Zurücksetzen gemeinsam durchgehen
+const STORES = ['players', 'games', 'tours'];
 // Schema der Sicherung. 2 = Modi atc, shanghai, killer. 3 = zusätzlich bobs, halveit, c121.
 // 4 = zusätzlich ttt, hare, follow, chase, golf, knockout, ninelives, blindkiller, mickey, bermuda, gotcha,
 //     shove, dbl, jdc, gallery und der Stopp-Eintrag { stop: true } in der Dartliste (Golf, Follow the Leader).
@@ -37,7 +40,12 @@ const DB_VERSION = 1;
 //     Schema 13 würde Ringe übergehen und Tic-Tac-Toe mit Feldern als Zahlen-Raster nachspielen, also mit anderem Sieger.
 // 15 = Modi engcricket und football, Zweierteams in allen Spielen. Eine App mit Schema 14 kennt die neuen Modi nicht und
 //     ließe im Team nach einer Zusatzrunde (Snooker-Break, Follow the Leader) den Partner statt des Werfers weiterspielen.
-export const SCHEMA = 15;
+// 16 = Modi castle, tennis und atc180. Eine App mit Schema 15 kennt sie nicht.
+// 17 = Turniere (Liste tours), Spiele mit tour und tmatch. Eine App mit Schema 16 würde die Turniere still weglassen.
+// 18 = Handicap (config.handicap, Turnier handicap). Eine App mit Schema 17 würde alle Seiten gleich starten lassen und so
+//     andere Spielstände errechnen.
+// 19 = Modus cotrain (Checkout-Trainer). Eine App mit Schema 18 kennt ihn nicht.
+export const SCHEMA = 19;
 
 // Löschen hinterlässt einen Lösch-Vermerk statt den Eintrag zu entfernen. Grund: Der Import führt nach ID
 // zusammen. Ein spurlos gelöschter Eintrag käme mit jeder älteren Sicherung zurück. Der Vermerk trägt ein
@@ -84,9 +92,23 @@ const validBot = (b) => b == null || (isObj(b) && Number.isInteger(b.level) && b
 export const validGame = (g) => isObj(g) && isId(g.id) && typeof g.mode === 'string' && Object.hasOwn(RULES, g.mode)
   && validConfig(g.config)
   && Array.isArray(g.playerIds) && g.playerIds.length >= 1 && g.playerIds.length <= 32 && g.playerIds.every(isId)
+  && validHandicap(g.config.handicap, g.mode, Array.isArray(g.config.team) ? new Set(g.config.team).size : g.playerIds.length)
   && Array.isArray(g.darts) && g.darts.every(validDart)
   && (g.status === 'active' || g.status === 'finished') && (g.winnerId == null || isId(g.winnerId))
-  && isFlag(g.excluded) && isTime(g.createdAt) && isTime(g.updatedAt) && isTime(g.finishedAt);
+  && isFlag(g.excluded) && isTime(g.createdAt) && isTime(g.updatedAt) && isTime(g.finishedAt)
+  && (g.tour == null || isId(g.tour)) && (g.tmatch == null || (typeof g.tmatch === 'string' && WORD.test(g.tmatch)));
+
+// Turnier (ab 0.17.0, tournament.js)
+export const validTour = (t) => isObj(t) && isId(t.id) && (t.name == null || (typeof t.name === 'string' && t.name.length <= 64))
+  && (t.format === 'rr' || t.format === 'ko') && typeof t.mode === 'string' && Object.hasOwn(RULES, t.mode)
+  && validConfig(t.config) && [t.config.legs, t.config.sets].every((v) => Number.isInteger(v) && v >= 1)
+  && Array.isArray(t.playerIds) && t.playerIds.length >= 3 && t.playerIds.length <= 32 && t.playerIds.every(isId)
+  && new Set(t.playerIds).size === t.playerIds.length
+  && validHandicap(t.handicap, t.mode, t.playerIds.length)
+  && isFlag(t.double) && isFlag(t.third) && isFlag(t.shared)
+  && (t.walkovers == null || (Array.isArray(t.walkovers) && t.walkovers.length <= 1024
+    && t.walkovers.every((w) => Array.isArray(w) && w.length === 2 && typeof w[0] === 'string' && WORD.test(w[0]) && isId(w[1]))))
+  && isTime(t.createdAt) && isTime(t.updatedAt);
 
 const validTombstone = (x) => isObj(x) && isId(x.id) && x.deleted === true && isTime(x.updatedAt);
 // Lässt sich das Spiel nachspielen? Fängt, was die Form nicht zeigt, etwa fehlende Killer-Zahlen.
@@ -98,7 +120,9 @@ export function sanitize(data) {
   const keep = (list, ok) => list.filter((x) => (isDeleted(x) ? validTombstone(x) : ok(x)));
   const players = keep(data.players, validPlayer);
   const games = keep(data.games, (g) => validGame(g) && replays(g));
-  return { players, games, skipped: data.players.length - players.length + data.games.length - games.length };
+  const all = Array.isArray(data.tours) ? data.tours : []; // fehlt in Sicherungen bis Schema 16
+  const tours = keep(all, validTour);
+  return { players, games, tours, skipped: data.players.length - players.length + data.games.length - games.length + all.length - tours.length };
 }
 
 let dbp = null;
@@ -112,8 +136,14 @@ function open() {
       if (!db.objectStoreNames.contains('players')) db.createObjectStore('players', { keyPath: 'id' });
       if (!db.objectStoreNames.contains('games')) db.createObjectStore('games', { keyPath: 'id' });
       if (!db.objectStoreNames.contains('meta')) db.createObjectStore('meta', { keyPath: 'key' });
+      if (!db.objectStoreNames.contains('tours')) db.createObjectStore('tours', { keyPath: 'id' });
     };
-    req.onsuccess = () => { handle = req.result; resolve(handle); };
+    req.onsuccess = () => {
+      handle = req.result;
+      // Eine neuere App in einem zweiten Fenster will die Datenbank umbauen: freigeben, sonst wartet sie ohne Ende
+      handle.onversionchange = () => { handle?.close(); handle = null; dbp = null; };
+      resolve(handle);
+    };
     req.onerror = () => reject(req.error);
   });
   return dbp;
@@ -149,8 +179,8 @@ export const getMeta = async (key) => (await tx('meta', 'readonly', (s) => s.get
 export const setMeta = (key, value) => put('meta', { key, value });
 
 export async function exportAll() {
-  const [players, games] = await Promise.all([getAll('players'), getAll('games')]);
-  return { app: 'oche', schema: SCHEMA, exportedAt: new Date().toISOString(), players, games };
+  const [players, games, tours] = await Promise.all(STORES.map(getAll));
+  return { app: 'oche', schema: SCHEMA, exportedAt: new Date().toISOString(), players, games, tours };
 }
 
 // Zusammenführen nach ID: Neuere Version (updatedAt) gewinnt. Mehrfaches Importieren ist folgenlos.
@@ -160,14 +190,14 @@ export async function importAll(data) {
     throw new Error(tr('Das ist keine Oche-Sicherung.'));
   }
   // Object.hasOwn statt RULES[m]: Ein Modus namens 'constructor' fände sonst die geerbte Eigenschaft und gälte als bekannt.
-  const unknown = [...new Set(data.games.filter((g) => g && typeof g.id === 'string' && !isDeleted(g) && typeof g.mode === 'string').map((g) => g.mode).filter((m) => !Object.hasOwn(RULES, m)))];
+  const unknown = [...new Set([...data.games, ...(Array.isArray(data.tours) ? data.tours : [])].filter((g) => g && typeof g.id === 'string' && !isDeleted(g) && typeof g.mode === 'string').map((g) => g.mode).filter((m) => !Object.hasOwn(RULES, m)))];
   if (data.schema > SCHEMA || unknown.length) {
     throw new Error(tr('Die Sicherung stammt aus einer neueren App-Version') + (unknown.length ? ` (${tr('Spielmodus')} ${unknown.join(', ')})` : '') + '. ' + tr('Bitte zuerst die App aktualisieren.'));
   }
   const clean = sanitize(data);
   const db = await open();
-  const counts = { players: 0, games: 0, removed: 0, skipped: clean.skipped };
-  for (const store of ['players', 'games']) {
+  const counts = { players: 0, games: 0, tours: 0, removed: 0, skipped: clean.skipped };
+  for (const store of STORES) {
     const { puts, added, removed } = mergeItems(await getAll(store), clean[store]);
     counts[store] = added;
     counts.removed += removed;
@@ -204,14 +234,14 @@ export function mergeItems(existing, incoming) {
   return { puts, added, removed };
 }
 
-// Zurücksetzen: leert Spieler, Spiele (samt Lösch-Vermerken) und Meta-Daten. Eine danach importierte
+// Zurücksetzen: leert Spieler, Spiele, Turniere (samt Lösch-Vermerken) und Meta-Daten. Eine danach importierte
 // Sicherung bringt alles zurück, denn ohne Lösch-Vermerke gewinnt beim Zusammenführen jeder Eintrag.
 // Das ist gewollt: So stellt eine Sicherung den alten Stand wieder her.
 export async function resetAll() {
   const db = await open();
   await new Promise((resolve, reject) => {
-    const t = db.transaction(['players', 'games', 'meta'], 'readwrite');
-    for (const s of ['players', 'games', 'meta']) t.objectStore(s).clear();
+    const t = db.transaction([...STORES, 'meta'], 'readwrite');
+    for (const s of [...STORES, 'meta']) t.objectStore(s).clear();
     t.oncomplete = resolve;
     t.onerror = () => reject(t.error);
     t.onabort = () => reject(t.error || new Error(tr('Zurücksetzen abgebrochen.')));

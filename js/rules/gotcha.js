@@ -6,6 +6,7 @@
 // out:  'any' = beliebiges Feld zum Beenden (Standard), 'double' = Doppel zum Beenden (Variante WDF)
 // Zurückgesetzte Gegner bleiben bei 0, auch wenn die Aufnahme später überworfen wird. Die Quellen
 // prüfen den Gleichstand während der Aufnahme („during your turn"), nicht an ihrem Ende.
+import { starts } from './start.js';
 import { tr, trn } from '../i18n.js';
 
 export const gotcha = {
@@ -15,7 +16,7 @@ export const gotcha = {
   defaults: { goal: 301, over: 'bust', out: 'any' },
   minPlayers: 2,
 
-  initLeg: (cfg, n) => ({ score: Array(n).fill(0), turnStart: Array(n).fill(0) }),
+  initLeg: (cfg, n) => ({ score: starts(cfg, n, 0), turnStart: starts(cfg, n, 0) }),
 
   score: (leg, p) => leg.score[p],
 
@@ -25,7 +26,10 @@ export const gotcha = {
     const info = { pts: 0, marks: 0, bust: false, won: false, before };
     let after = before + d.s * d.m;
     if (after > cfg.goal && cfg.over === 'back') after = cfg.goal - (after - cfg.goal);
-    if (after > cfg.goal || (after === cfg.goal && cfg.out === 'double' && d.m !== 2)) {
+    // Rest 1 lässt sich mit keinem Doppel werfen. Ab Regelversion 3 ist er deshalb ein Bust, wie in X01. Mit „Rest zurück“
+    // gibt es keine Sackgasse: Von dort prallt der nächste Dart wieder ab.
+    const stuck = cfg.rv >= 3 && cfg.out === 'double' && cfg.over !== 'back' && after === cfg.goal - 1;
+    if (stuck || after > cfg.goal || (after === cfg.goal && cfg.out === 'double' && d.m !== 2)) {
       leg.score[p] = leg.turnStart[p];
       info.bust = true;
       return info;

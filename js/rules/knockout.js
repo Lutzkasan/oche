@@ -4,6 +4,7 @@
 // bar: 'prev' = zu schlagen ist die Aufnahme des Vorwerfers (Darts Corner)
 //      'high' = zu schlagen ist die höchste Aufnahme des Legs bisher (darts501)
 // Ausgeschiedene werfen nicht mehr, der Vorwerfer ist damit immer der zuletzt aktive Spieler.
+import { starts } from './start.js';
 import { tr, trn } from '../i18n.js';
 
 export const alive = (leg) => leg.lives.map((l, i) => (l > 0 ? i : -1)).filter((i) => i >= 0);
@@ -15,7 +16,7 @@ export const knockout = {
   defaults: { lives: 3, bar: 'prev' },
   minPlayers: 2,
 
-  initLeg: (cfg, n) => ({ lives: Array(n).fill(cfg.lives), bar: null, turnPts: 0 }),
+  initLeg: (cfg, n) => ({ lives: starts(cfg, n, cfg.lives), bar: null, turnPts: 0 }),
 
   score: (leg, p) => leg.lives[p],
   active: (leg, p) => leg.lives[p] > 0,

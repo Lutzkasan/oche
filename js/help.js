@@ -1,9 +1,10 @@
 // Spielerklärungen für alle Modi. Eine Stelle je Modus: Ziel, Ablauf einer Runde, Wertung, Sieg,
 // Bedeutung jeder Setup-Option (Schlüssel wie in modes.js) und ein kurzes Beispiel.
 // Fachbegriffe erklärt TERMS. Die App hängt an jede Erklärung die Begriffe an, die darin vorkommen.
-// Englisch steht in help-en.js (ab 0.13.0). TERMS und HELP liefern die Fassung der eingestellten Sprache.
+// Englisch steht in help-en.js (ab 0.13.0), Spanisch in help-es.js (ab 0.16.0). TERMS und HELP liefern die Fassung der eingestellten Sprache.
 import { LANG } from './i18n.js';
 import { TERMS_EN, HELP_EN } from './help-en.js';
+import { TERMS_ES, HELP_ES } from './help-es.js';
 
 const TERMS_DE = {
   Runde: 'Deine drei Darts hintereinander. Danach ist der Nächste dran. Im Turnierdarts heißt das „Aufnahme".',
@@ -45,10 +46,12 @@ const TEAM_NOTES_DE = {
   follow: `${LAST_DE} Eine Extra-Runde wirft derselbe Spieler.`,
   scram: `${TWO_DE} Beide Partner haben dieselbe Rolle.`,
   ttt: TWO_DE,
+  tennis: `${TWO_DE} Die Partner werfen abwechselnd, beim Aufschlag und beim Rückschlag.`,
   engcricket: `${TWO_DE} Beide Partner haben dieselbe Rolle. Nimmt ein Bowler das letzte Wicket, schlägt danach sein Partner zuerst.`,
   hare: 'Zwei bis vier Teams. Ein Team ist gemeinsam der Hase.',
   snooker: 'Solange dein Break läuft, wirfst du weiter. Danach ist das andere Team dran.',
   c121: ATTEMPT_DE,
+  cotrain: 'Jede Aufgabe wirft einer allein, danach ist der Partner mit dem nächsten Rest dran. Die Quote zählt deshalb für jeden einzeln.',
   gallery: ATTEMPT_DE,
   jdc: 'Ihr spielt die Übung gemeinsam. Die Stufe zeigt die App nur im Einzelspiel.',
 };
@@ -156,7 +159,7 @@ const HELP_DE = {
     opts: {
       goGoal: 'Die Punktzahl, die du genau treffen musst.',
       goOver: 'Bust: Die Runde zählt nicht, du stehst wieder beim Wert davor. Ein Gegner, den du in dieser Runde schon auf 0 gesetzt hast, bleibt bei 0. Rest zurück: Was du zu viel hast, geht vom Ziel ab, und du wirfst weiter.',
-      goOut: 'Beliebig: Jeder Dart darf beenden. Doppel: Der letzte Dart muss ein Doppel sein.',
+      goOut: 'Beliebig: Jeder Dart darf beenden. Doppel: Der letzte Dart muss ein Doppel sein. Fehlt dir dann nur noch 1 Punkt, ist das mit „Bust“ überworfen, denn 1 lässt sich mit keinem Doppel werfen.',
     },
     example: 'Du hast 120, dein Gegner 140. Du triffst 20: Gotcha, er fällt auf 0.',
   },
@@ -167,7 +170,7 @@ const HELP_DE = {
     win: 'Wer zuerst alles zu hat, gewinnt. Mit Punkten brauchst du zusätzlich mindestens so viele Punkte wie jeder Gegner.',
     opts: {
       mmDt: 'Ja: mit Doppel- und Triple-Feld. Nein: nur 20 bis 12 und Bull.',
-      mmOrder: 'Beliebig: Du schließt die Felder in jeder Reihenfolge. Der Reihe nach: erst 20, dann 19 und so weiter bis Bull. Treffer auf spätere Felder zählen vorher nicht.',
+      mmOrder: 'Beliebig: Du schließt die Felder in jeder Reihenfolge. Der Reihe nach: erst 20, dann 19 und so weiter bis Bull. Treffer auf spätere Felder zählen vorher nicht. Mit Punkten bringen überzählige Treffer auf Felder, die du schon zu hast, weiter Punkte.',
       mmPoints: 'Ohne: Es zählt nur das Schließen. Wie Cricket: Überzählige Treffer auf ein geschlossenes Feld bringen Punkte, solange ein Gegner es offen hat. Auf Doppel- und Triple-Feld zählt der Wert des Darts, D5 bringt 10. Hast du die Zahl und das Doppel- oder Triple-Feld schon zu, punktet der Dart dort, wo ein Gegner noch offen hat.',
     },
     example: 'Du hast zwei Marks auf der 20 und triffst D20. Ein Mark schließt die 20, der zweite verfällt. Ist die 20 schon zu, zählt D20 als ein Doppel.',
@@ -336,6 +339,25 @@ const HELP_DE = {
     },
     example: 'Du triffst Bull und bist am Ball. Mit dem zweiten Dart triffst du D20: 1:0. Der dritte landet in der 5 und zählt nicht.',
   },
+  castle: {
+    goal: 'Bau als Erster deine Burg aus 15 Steinen.',
+    turn: 'Zu Beginn jedes Legs bekommt jeder eine eigene Zahl zugelost. Drei Darts je Runde: Auf deiner Zahl baust du, auf den Zahlen der anderen reißt du ab. Das Tastenfeld zeigt jede Zahl in der Farbe ihres Besitzers.',
+    score: 'Single 1 Stein, Double 2, Triple 3. Triffst du die Zahl eines anderen, verliert er genauso viele Steine, aber nie mehr, als er hat. Andere Zahlen zählen nicht. Niemand scheidet aus.',
+    win: 'Wer zuerst die eingestellte Zahl Steine hat, gewinnt sofort.',
+    opts: { caGoal: 'Wie viele Steine du zum Sieg brauchst. 15 steht in der Quelle, mit 10 geht es schneller.' },
+    example: 'Du hast die 8 und triffst T8 und 8: vier Steine. Dein dritter Dart landet in der Zahl deines Gegners: Er verliert einen Stein.',
+  },
+  tennis: {
+    goal: 'Gewinne einen Satz wie beim Tennis. Ein Leg in Oche ist hier ein Satz.',
+    turn: 'Jeder Punkt läuft auf einer Hälfte der Scheibe: links 5, 12, 9, 14, 11, 8, 16, 7, 19, rechts 1, 18, 4, 13, 6, 10, 15, 2, 17. Jedes Spiel beginnt links, danach wechselt die Hälfte mit jedem Punkt. Aufschlag: Die erste Zahl, die du in der Hälfte triffst, ist das Ziel. Alle Treffer darauf zählen, Single 1, Double 2, Triple 3. Dann wirft der andere drei Darts auf dasselbe Ziel.',
+    score: 'Der Rückschlag gewinnt den Punkt, wenn er mehr zählt als der Aufschlag. Zählt er weniger, geht der Punkt an den Aufschläger. Bei gleicher Zahl wird der Punkt wiederholt. Treffen die ersten beiden Darts beim Aufschlag die Hälfte nicht, ist das ein Doppelfehler und der Punkt ist weg. Die 20 und die 3 sind das Netz und gehören zu keiner Hälfte. Genau zwei Spieler oder zwei Teams.',
+    win: 'Gezählt wird 15, 30, 40, Spiel. Bei 40:40 geht es aufs Bull: Wer zuerst 3 Punkte hat, gewinnt das Spiel. Die 25 zählt 1, Bull 2. Nach jedem Spiel wechselt der Aufschlag. Steht es im Satz 3:3 (lang: 6:6), entscheidet ein Tiebreak aufs Bull bis 3 Punkte (lang: bis 7 mit zwei Punkten Vorsprung).',
+    opts: {
+      tnSet: 'Kurz: Wer zuerst 4 Spiele hat, gewinnt den Satz. Lang: zuerst 6 Spiele mit zwei Spielen Vorsprung, das kann eine Stunde dauern.',
+      tnAce: 'Doppel mit dem ersten Dart: Trifft dein erster Aufschlag-Dart ein Doppel in der Hälfte, ist der Punkt sofort gewonnen. Beim Bull gilt das für die 50. Ohne Ass: Auch dieses Doppel zählt nur 2, der andere darf zurückschlagen.',
+    },
+    example: 'Linke Hälfte: Du triffst 11, T11 und 8. Ziel ist die 11, du legst 4 vor. Dein Gegner trifft T11 und 11, das sind auch 4: Der Punkt wird wiederholt. Mit D11 hätte er 5 und den Punkt.',
+  },
   countup: {
     goal: 'Wirf in acht Runden so viele Punkte wie möglich.',
     turn: 'Drei Darts je Runde, jedes Feld zählt seinen Wert. Double doppelt, Triple dreifach, 25 zählt 25, Bull 50.',
@@ -355,6 +377,17 @@ const HELP_DE = {
       atcZone: 'Jedes Feld: Single, Double und Triple zählen gleich. D/T springt: Double bringt dich zwei Ziele weiter, Triple drei. Über Bull springst du nicht hinweg, Bull musst du selbst treffen. Nur Doppel bzw. Nur Triple: Nur dieser Ring zählt, beim Bull nur das Bull. Die Vorwahl steht dann auf diesem Ring.',
     },
     example: 'Du stehst auf 5. Mit „D/T springt" bringt dich T5 auf die 8.',
+  },
+  atc180: {
+    goal: 'Triple-Training über alle Zahlen: Hol so viele Punkte wie möglich, höchstens 180.',
+    turn: 'Runde 1 geht auf die 1, Runde 2 auf die 2 und so weiter bis zur 20. Nach drei Darts kommt die nächste Zahl, egal ob du getroffen hast.',
+    score: 'Nur die Zielzahl zählt: Triple 3 Punkte, Single 1, Double auch nur 1. Mehr als 9 Punkte je Runde gehen nicht.',
+    win: 'Allein spielst du auf einen hohen Endstand. Etwa 60 gilt als Einstieg, 100 als solide, ab 140 als stark. Zu mehreren gewinnt die höchste Summe. Gleichstand geht ins Stechen aufs Bull: Bull 3 Punkte, 25 einen.',
+    opts: {
+      a1Bull: '1–20: zwanzig Runden. 1–20 + Bull: Eine 21. Runde geht aufs Bull, Bull zählt 3, die 25 einen Punkt. Dann sind 189 möglich.',
+      a1Freeze: 'Zählt 0: Eine Runde ohne Treffer bringt nichts, du spielst weiter. Friert ein (darts501): Wer in einer Runde nichts trifft, wirft nicht mehr weiter und behält seinen Stand.',
+    },
+    example: 'Runde 7: Du triffst T7, 7 und D7. Das sind 3 + 1 + 1 = 5 Punkte.',
   },
   dbl: {
     goal: 'Triff jedes Doppel einmal, mit möglichst wenigen Darts.',
@@ -399,6 +432,18 @@ const HELP_DE = {
     },
     example: 'Ziel 121: T20, T11, D14 ist ein Check in drei Darts. Dein nächstes Ziel ist 122 und 121 ist gesichert.',
   },
+  cotrain: {
+    goal: 'Checke den Rest, den Oche dir vorgibt, mit drei Darts.',
+    turn: 'Du bekommst einen Rest und genau eine Runde. Du zählst wie in X01 herunter, der letzte Dart muss ein Doppel oder Bull sein. Danach kommt der nächste Rest, egal ob du gecheckt hast.',
+    score: 'Jeder Check zählt 1. Ein Bust oder drei Darts ohne Check beenden die Aufgabe ohne Punkt. Reste, die du selten schaffst, kommen öfter dran: Etwa jede zweite Aufgabe ist eine deiner Problemzahlen, sobald Oche welche kennt.',
+    win: 'Nach allen Aufgaben gewinnt, wer mehr gecheckt hat. Alle bekommen dieselben Reste. Gleichstand geht ins Stechen mit je einem weiteren Rest. Ab der vierten Stechrunde kommen leichte Reste von 2 bis 40.',
+    opts: {
+      ctCount: 'Wie viele Reste jeder bekommt.',
+      ctLevel: 'Leicht: 2 bis 40. Mittel: 41 bis 100. Schwer: 101 bis 170, ohne die Zahlen, die sich mit drei Darts nicht checken lassen. Gemischt: von allem etwas.',
+      ctHint: 'Ja: Oche zeigt den üblichen Weg. Nein: Du überlegst selbst. Im Spiel blendest du ihn jederzeit ein und aus.',
+    },
+    example: 'Rest 68: T20 und D4 checken mit zwei Darts. Triffst du nur die 20, bleiben 48: 16 und D16 retten die Aufgabe.',
+  },
   gallery: {
     goal: 'Checke 121 bis 130 oder deine eigenen Ziele nacheinander mit möglichst wenigen Darts.',
     turn: 'Für jede Zahl hast du höchstens 9 Darts, also 3 Runden. Du zählst wie in X01 herunter. Wann die Zahl gecheckt ist, legen die Einstellungen fest.',
@@ -423,6 +468,6 @@ const HELP_DE = {
 
 for (const [m, h] of Object.entries(HELP_DE)) h.opts.teams = [TEAMS_DE, TEAM_NOTES_DE[m]].filter(Boolean).join(' ');
 
-export const TERMS = LANG === 'en' ? TERMS_EN : TERMS_DE;
-export const HELP = LANG === 'en' ? HELP_EN : HELP_DE;
+export const TERMS = { en: TERMS_EN, es: TERMS_ES }[LANG] || TERMS_DE;
+export const HELP = { en: HELP_EN, es: HELP_ES }[LANG] || HELP_DE;
 export { TERMS_DE, HELP_DE };

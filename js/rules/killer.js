@@ -5,6 +5,7 @@
 // zone: double  = nur das Doppel zählt, als ein Treffer
 //       segment = jedes Feld zählt, S = 1, D = 2, T = 3 Treffer
 // selfHit: true = trifft ein Killer die eigene Zahl, verliert er selbst ein Leben je Treffer.
+import { starts } from './start.js';
 import { tr, trn } from '../i18n.js';
 
 export const alive = (leg) => leg.lives.map((l, i) => (l > 0 ? i : -1)).filter((i) => i >= 0);
@@ -18,7 +19,7 @@ export const killer = {
 
   draw: (cfg, n, rnd) => ({ numbers: drawNumbers(n, rnd) }),
   initLeg(cfg, n) {
-    return { lives: Array(n).fill(cfg.lives), killer: Array(n).fill(false) };
+    return { lives: starts(cfg, n, cfg.lives), killer: Array(n).fill(false) };
   },
 
   score: (leg, p) => leg.lives[p],

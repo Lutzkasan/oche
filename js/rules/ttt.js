@@ -86,6 +86,8 @@ export const ttt = {
       info.claim = c;
       info.event = 'claim';
       info.won = LINES.some((l) => l.every((i) => leg.owner[i] === p));
+      // Raster voll: Weitere Darts könnten nichts mehr ändern, die Aufnahme endet (ab Regelversion 3)
+      if (cfg.rv >= 3 && leg.owner.every((o) => o >= 0)) info.endTurn = true;
     }
     return info;
   },

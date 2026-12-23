@@ -1,5 +1,5 @@
-// Sammelt die Texte aller tr()- und trn()-Aufrufe (ab 0.13.0). Der Regeltest prüft damit, dass lang/en.js jeden
-// Text kennt. Aufruf von Hand: node tools/i18n-keys.mjs → listet fehlende Einträge als JS-Zeilen zum Einfügen.
+// Sammelt die Texte aller tr()- und trn()-Aufrufe (ab 0.13.0). Der Regeltest prüft damit, dass jede Datei in
+// js/lang jeden Text kennt. Aufruf von Hand: node tools/i18n-keys.mjs → listet je Sprache fehlende Einträge als JS-Zeilen.
 import { readFileSync, readdirSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -86,16 +86,18 @@ export function allKeys() {
 export const placeholders = (s) => [...s.matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort().join(',');
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  const { EN } = await import(pathToFileURL(join(ROOT, 'js/lang/en.js')).href);
   const { keys, bad } = allKeys();
-  const seen = new Set();
-  for (const { key, at } of keys) {
-    if (key in EN || seen.has(key)) continue;
-    seen.add(key);
-    console.log(`  ${JSON.stringify(key)}: '', // ${at}`);
-  }
   const used = new Set(keys.map((k) => k.key));
-  for (const k of Object.keys(EN)) if (!used.has(k)) console.error('unbenutzt:', JSON.stringify(k));
+  for (const f of readdirSync(join(ROOT, 'js/lang'))) {
+    const dict = Object.values(await import(pathToFileURL(join(ROOT, 'js/lang', f)).href))[0];
+    const seen = new Set();
+    for (const { key, at } of keys) {
+      if (key in dict || seen.has(key)) continue;
+      seen.add(key);
+      console.log(`  ${JSON.stringify(key)}: '', // ${at}`);
+    }
+    for (const k of Object.keys(dict)) if (!used.has(k)) console.error(`unbenutzt in ${f}:`, JSON.stringify(k));
+    console.error(`${f}: ${seen.size} fehlen, ${used.size} Texte insgesamt`);
+  }
   for (const b of bad) console.error('kein Literal:', b);
-  console.error(`${seen.size} fehlen, ${used.size} Texte insgesamt`);
 }

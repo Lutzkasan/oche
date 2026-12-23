@@ -11,6 +11,7 @@
 //     ANNAHME: höchstens bis zur Startzahl der Leben.
 //   cfg.ban180: Nur High. 180 kostet ein Leben, außer die Vorgabe ist 177. Dann ist 180 der einzige Wurf,
 //     der sie schlägt (178 und 179 sind mit drei Darts nicht möglich).
+import { starts, startOf } from './start.js';
 import { tr, trn } from '../i18n.js';
 
 export const alive = (leg) => leg.lives.map((l, i) => (l > 0 ? i : -1)).filter((i) => i >= 0);
@@ -34,7 +35,7 @@ export const highlow = {
   defaults: { dir: 'high', lives: 3, plusOne: false, ban180: false },
   minPlayers: 2,
 
-  initLeg: (cfg, n) => ({ lives: Array(n).fill(cfg.lives), bar: null, turnPts: 0 }),
+  initLeg: (cfg, n) => ({ lives: starts(cfg, n, cfg.lives), bar: null, turnPts: 0 }),
 
   score: (leg, p) => leg.lives[p],
   active: (leg, p) => leg.lives[p] > 0,
@@ -55,7 +56,7 @@ export const highlow = {
     let ok = hlBeats(pts, bar, cfg);
     if (!low(cfg) && cfg.ban180 && pts === 180 && bar !== 177) ok = false;
     if (ok) {
-      if (cfg.plusOne && Math.abs(pts - bar) === 1 && leg.lives[p] < cfg.lives) {
+      if (cfg.plusOne && Math.abs(pts - bar) === 1 && leg.lives[p] < startOf(cfg, p, cfg.lives)) {
         leg.lives[p]++;
         turn.lifeBack = true;
         return { event: 'lifeback' };

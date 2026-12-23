@@ -15,14 +15,15 @@ export const COLORS = [
 export const MODES = {};
 
 export const S = {
-  view: 'home', players: [], games: [],
+  view: 'home', players: [], games: [], tours: [],
   game: null, st: null, mult: 1, small: false, call: null, overlaySeen: -1,
-  setup: null, statsFor: null, newColor: COLORS[0],
+  setup: null, gameSetup: null, tourSetup: null, tourId: null, statsFor: null, statsTab: 'player', duel: null, duelBig: false, newColor: COLORS[0],
   statsFilter: null, heatSel: null,
   persisted: null, lastExport: null,
   prefs: { speech: false }, newBotLevel: 40, newBotColor: COLORS[0], botPaused: false,
+  coHint: null, planGame: null,
   // Einträge, die sich nicht lesen lassen. Sie bleiben im Speicher und in jeder Sicherung, die App überspringt sie.
-  broken: { players: [], games: [] },
+  broken: { players: [], games: [], tours: [] },
 };
 
 export const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -36,7 +37,7 @@ export const sumBy = (t, k) => t.infos.reduce((a, x) => a + (x[k] || 0), 0);
 export const ALL_NUMS = Array.from({ length: 20 }, (_, i) => i + 1);
 
 // Ein vergessenes Profil gibt es nicht mehr. Seine Spiele bleiben für die Mitspieler, dort steht dieser Platzhalter.
-export const FORGOTTEN = { name: tr('Vergessen'), color: '#5b6474' };
+export const FORGOTTEN = { name: { en: 'Forgotten', es: 'Olvidado' }[LANG] || 'Vergessen', color: '#5b6474' };
 export const player = (id) => S.players.find((p) => p.id === id) || FORGOTTEN;
 export const pcolor = (p) => sideOf(S.game, p).color;
 // Bot-Symbol (ab 0.11.1, Wunsch des Nutzers): Roboterkopf, Ohren und Antennenkugel in der Farbe des Bots.
@@ -150,7 +151,7 @@ export const sideName = (st, p, pl) => (pl.team
   ? pl.members.map((m, k) => `<span class="${st.current === p && st.who === st.members[p][k] && !st.finished ? 'thrower' : ''}">${nameHtml(m)}</span>`).join(' & ')
   : nameHtml(pl));
 export function cardHead(st, p, pl, extra = '') {
-  return `<div class="p-head"><span class="p-name">${sideName(st, p, pl)}</span>${extra}<span class="p-ls">${legSetLine(st, p)}</span></div>`;
+  return `<div class="p-head"><span class="p-name${pl.team ? ' team' : ''}">${sideName(st, p, pl)}</span>${extra}<span class="p-ls">${legSetLine(st, p)}</span></div>`;
 }
 
 // Gemeinsames Raster der Spielerkarten. card(p, pl, active) liefert Klassen, Inhalt über und Inhalt unter den

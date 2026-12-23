@@ -28,6 +28,7 @@
 //   und das große (außen) verschiedene Ziele (darts501: „Other parts of the 16, i.e. the double, the large single
 //   or treble, do not count“, Darts Corner „big single“). Die App erfasst dann bei jedem Single den Ring (d.r).
 //   Fehlt ring (Spiele bis 0.13.0), sind beide Ringe ein Feld.
+import { starts } from './start.js';
 import { tr, trn } from '../i18n.js';
 
 const same = (a, b, cfg) => a && b && a.s === b.s && a.m === b.m && (!cfg?.ring || a.m !== 1 || a.s === 25 || a.r === b.r);
@@ -49,7 +50,7 @@ export const follow = {
   defaults: { lives: 3 },
   minPlayers: 2,
 
-  initLeg: (cfg, n) => ({ lives: Array(n).fill(cfg.lives), target: null, setter: -1, mode: 'set', hitAt: -1, setDart: null }),
+  initLeg: (cfg, n) => ({ lives: starts(cfg, n, cfg.lives), target: null, setter: -1, mode: 'set', hitAt: -1, setDart: null }),
 
   score: (leg, p) => leg.lives[p],
   active: (leg, p) => leg.lives[p] > 0,

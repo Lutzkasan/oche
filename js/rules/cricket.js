@@ -48,15 +48,16 @@ export function drawCricketNumbers(rnd = Math.random) {
 export const mickeyRows = (cfg) => [...range(20, 12).map(numRow), ...(cfg.dt ? [DBL, TPL] : []), BULL];
 export const shoveRows = (cfg) => [...range(1, 9).map(numRow), ...(cfg.bull ? [BULL_FLAT] : [])];
 
-export const initMarks = (rows, n) => ({
-  marks: Array.from({ length: n }, () => Object.fromEntries(rows.map((r) => [r.key, 0]))),
+// head: Marks Vorsprung je Seite (Handicap, ab 0.18.0), der Reihe nach je eins auf die Felder, dann von vorn
+export const initMarks = (rows, n, head = []) => ({
+  marks: Array.from({ length: n }, (_, p) => Object.fromEntries(rows.map((r, i) => [r.key, Math.min(NEED - 1, Math.floor(((head[p] || 0) + rows.length - 1 - i) / rows.length))]))),
   score: Array(n).fill(0),
 });
 
 export const closedAll = (leg, rows, p) => rows.every((r) => leg.marks[p][r.key] >= NEED);
 
 // Wählt das Feld für einen Dart.
-// ordered: nur das erste noch offene Feld zählt.
+// ordered: nur das erste noch offene Feld zählt. Mit Punkten (o.late) bringen auch die schon zugemachten Felder Punkte.
 // Sonst: das erste Feld, das den Dart annimmt und für den Werfer noch offen ist. Mickey Mouse: Ein D20 schließt
 // damit zuerst die 20 und geht erst danach auf das Doppel-Feld (darts501 lässt die Wahl, die Eingabe kennt keine).
 // Hat der Werfer alle annehmenden Felder zu, zählen nur überzählige Marks: mit o.score auf dem ersten Feld, das
@@ -64,7 +65,10 @@ export const closedAll = (leg, rows, p) => rows.every((r) => leg.marks[p][r.key]
 function pickRow(leg, rows, p, d, o) {
   if (o.ordered) {
     const r = rows.find((x) => leg.marks[p][x.key] < NEED);
-    return r && r.hit(d) ? r : null;
+    if (r && r.hit(d)) return r;
+    // Ab Regelversion 3: Ein schon zugemachtes Feld punktet weiter, solange ein Gegner es offen hat. Vorher zählte nur das
+    // nächste offene Feld. Wer alles zu hatte und nach Punkten hinten lag, konnte nichts mehr werfen, das zählt.
+    return (o.late && rows.find((x) => x.hit(d) && leg.marks[p][x.key] >= NEED && leg.marks.some((m, q) => q !== p && m[x.key] < NEED))) || null;
   }
   const take = rows.filter((r) => r.hit(d) > 0);
   const openFor = (q, r) => leg.marks[q][r.key] < NEED;
@@ -137,11 +141,11 @@ function mprLine(st, p) {
 export const cricket = {
   id: 'cricket',
   title: () => 'Cricket',
-  subtitle: (cfg) => (cfg.variant === 'cutthroat' ? 'Cut-Throat' : 'Standard') + (cfg.numbers ? ' · ' + tr('Zufall') + ' ' + cfg.numbers.join(' ') : ''),
+  subtitle: (cfg) => (cfg.variant === 'cutthroat' ? 'Cut-Throat' : tr('Standard')) + (cfg.numbers ? ' · ' + tr('Zufall') + ' ' + cfg.numbers.join(' ') : ''),
   defaults: { variant: 'standard' },
   rows: cricketRows,
   draw: (cfg, n, rnd) => (cfg.random ? { numbers: drawCricketNumbers(rnd) } : {}),
-  initLeg: (cfg, n) => initMarks(cricketRows(cfg), n),
+  initLeg: (cfg, n) => initMarks(cricketRows(cfg), n, cfg.handicap),
   score: (leg, p) => leg.score[p],
   applyDart(leg, p, d, cfg) {
     const rows = cricketRows(cfg);
@@ -164,9 +168,9 @@ export const mickey = {
   subtitle: (cfg) => [cfg.dt ? tr('mit Doppel/Triple') : '20–12 + Bull', cfg.ordered ? tr('der Reihe nach') : '', cfg.points ? tr('mit Punkten') : ''].filter(Boolean).join(' · '),
   defaults: { dt: true, ordered: false, points: false },
   rows: mickeyRows,
-  initLeg: (cfg, n) => initMarks(mickeyRows(cfg), n),
+  initLeg: (cfg, n) => initMarks(mickeyRows(cfg), n, cfg.handicap),
   score: (leg, p) => leg.score[p],
-  applyDart: (leg, p, d, cfg) => applyMarks(leg, p, d, mickeyRows(cfg), { ordered: cfg.ordered, points: cfg.points ? 'standard' : 'none', score: cfg.points && cfg.rv >= 1 }),
+  applyDart: (leg, p, d, cfg) => applyMarks(leg, p, d, mickeyRows(cfg), { ordered: cfg.ordered, points: cfg.points ? 'standard' : 'none', score: cfg.points && cfg.rv >= 1, late: cfg.points && cfg.rv >= 3 }),
   line: mprLine,
 };
 
@@ -176,7 +180,7 @@ export const shove = {
   subtitle: (cfg) => (cfg.bull ? '1–9 + Bull' : '1–9'),
   defaults: { bull: true },
   rows: shoveRows,
-  initLeg: (cfg, n) => initMarks(shoveRows(cfg), n),
+  initLeg: (cfg, n) => initMarks(shoveRows(cfg), n, cfg.handicap),
   score: (leg, p) => shoveRows({ bull: true }).reduce((a, r) => a + Math.min(leg.marks[p][r.key] ?? 0, NEED), 0),
   applyDart: (leg, p, d, cfg) => applyMarks(leg, p, d, shoveRows(cfg), { surplus: 'gift', points: 'none' }),
   // Ein Geschenk kann einen Gegner fertig machen. Schließt der Werfer in derselben Aufnahme selbst alles,

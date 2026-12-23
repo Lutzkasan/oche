@@ -37,7 +37,7 @@ export function jdcDartTarget(v, dartIdx) {
 export const jdc = {
   id: 'jdc',
   title: () => 'JDC Challenge',
-  subtitle: (cfg) => (cfg.reps > 1 ? tr('Lang (5 Durchgänge)') : 'Standard'),
+  subtitle: (cfg) => (cfg.reps > 1 ? tr('Lang (5 Durchgänge)') : tr('Standard')),
   defaults: { reps: 1 },
 
   initLeg: (cfg, n) => ({

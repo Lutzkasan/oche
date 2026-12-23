@@ -3,6 +3,7 @@
 // ANNAHME: 25 zählt 25, Bull 50 wie am Steeldart-Brett. DARTSLIVE spielt E-Dart und nennt keinen Wert.
 // ANNAHME Gleichstand: Stechen wie in den anderen Rundenspielen, nur die Punktgleichen werfen je eine weitere
 //   Runde, bis eine Runde einen Sieger hat (rounds.js). Die Quellen regeln das nicht.
+import { starts } from './start.js';
 import { roundsLeg, roundActive, settle } from './rounds.js';
 import { tr, trn } from '../i18n.js';
 
@@ -14,7 +15,7 @@ export const countup = {
   subtitle: () => tr('{n} Runden · jeder Dart zählt', { n: COUNTUP_ROUNDS }),
   defaults: {},
 
-  initLeg: (cfg, n) => ({ ...roundsLeg(n, COUNTUP_ROUNDS), score: Array(n).fill(0) }),
+  initLeg: (cfg, n) => ({ ...roundsLeg(n, COUNTUP_ROUNDS), score: starts(cfg, n, 0) }),
 
   score: (leg, p) => leg.score[p],
   active: roundActive,

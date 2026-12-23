@@ -8,6 +8,7 @@
 // Kürzer mit 5 Toren: Option ohne Quelle. Die Quellen nennen zwei Spieler. Weil jede Seite für sich spielt, sind auch
 // mehr oder ein Spieler allein möglich.
 // „American Football“ (GLD, darthelp: Downs, Endzonen) ist ein anderes Spiel und nicht eingebaut.
+import { starts } from './start.js';
 import { tr, trn } from '../i18n.js';
 
 export const football = {
@@ -16,7 +17,7 @@ export const football = {
   subtitle: (cfg) => `${tr('{n} Tore', { n: cfg.goals })} · ${cfg.kick === 'outer' ? tr('Bull oder 2 × 25') : tr('nur Bull')}`,
   defaults: { goals: 10, kick: 'bull' },
 
-  initLeg: (cfg, n) => ({ ball: Array(n).fill(false), outer: Array(n).fill(0), goals: Array(n).fill(0) }),
+  initLeg: (cfg, n) => ({ ball: Array(n).fill(false), outer: Array(n).fill(0), goals: starts(cfg, n, 0) }),
 
   score: (leg, p) => leg.goals[p],
 

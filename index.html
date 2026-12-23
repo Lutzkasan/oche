@@ -11,7 +11,20 @@
   <link rel="apple-touch-icon" href="icons/icon-192.png">
   <link rel="preload" href="fonts/barlow-condensed-latin-800-normal.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="app.css">
-  <script type="module" src="js/app.js"></script>
+  <script>
+    // Bricht der Browser beim Start eine Programmdatei ab, läuft kein Modul an und der Bildschirm bliebe schwarz.
+    // Dann zweimal neu laden, danach eine Meldung zeigen. app.js löscht den Zähler nach dem Start.
+    function startFailed() {
+      let n = 2;
+      try { n = Number(sessionStorage.getItem('oche.retry') || 0); sessionStorage.setItem('oche.retry', n + 1); } catch { /* ohne Zähler gleich die Meldung */ }
+      if (n < 2) { location.reload(); return; }
+      const lang = (navigator.language || '').slice(0, 2);
+      const [text, btn] = { en: ['Oche could not be loaded.', 'Reload'], es: ['No se pudo cargar Oche.', 'Recargar'] }[lang] || ['Oche ließ sich nicht laden.', 'Neu laden'];
+      const show = () => { document.getElementById('app').innerHTML = `<main class="page"><h2>${text}</h2><p><button class="btn primary" onclick="location.reload()">${btn}</button></p></main>`; };
+      if (document.readyState === 'loading') addEventListener('DOMContentLoaded', show); else show();
+    }
+  </script>
+  <script type="module" src="js/app.js" onerror="startFailed()"></script>
 </head>
 <body>
   <div id="app"></div>

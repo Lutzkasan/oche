@@ -13,7 +13,7 @@
 //                                  { again: true } lässt denselben Spieler noch einmal werfen (Break im Snooker,
 //                                  Zusatzrunde in Follow the Leader), im Team denselben Partner.
 //                                  { again: 'side' } lässt dieselbe Seite noch einmal werfen, im Team den Partner
-//                                  (English Cricket, Wechsel des Innings, ab 0.15.0).
+//                                  (English Cricket, Wechsel des Innings, ab 0.15.0. Tennis, nächster Aufschlag, ab 0.16.0).
 //             canStop(leg, p, cfg, turn)  true = der Werfer darf die Aufnahme vor dem dritten Dart beenden.
 //                                  Die App zeigt dann die Taste „Fertig". Sie speichert einen Stopp-Eintrag
 //                                  { s: 0, m: 0, stop: true } in der Dartliste. Er zählt nicht als Dart.
@@ -48,6 +48,11 @@
 //   2 (0.10.0): Anwurf im Satzmodus wechselt je Satz, innerhalb des Satzes je Leg (bis rv 1 je Leg über das ganze
 //              Match). Cut-Throat-Cricket: Wer alles zu hat und durch fremde Würfe die wenigsten Punkte bekommt,
 //              gewinnt sofort (bis rv 1 erst mit dem eigenen nächsten Treffer).
+//   3 (0.19.1): Tic-Tac-Toe endet mit dem Dart, der das Raster füllt (vorher erst nach dem dritten Dart). Gotcha mit
+//              Double Out und Bust: Rest 1 ist ein Bust wie in X01, vorher kam man von dort nicht mehr ins Ziel.
+//              Mickey Mouse der Reihe nach mit Punkten: Überzählige Treffer auf zugemachte Felder punkten auch später.
+//              Checkout-Trainer: ab der vierten Stechrunde leichte Reste. Snooker im Team: Entscheidet das wieder
+//              aufgesetzte Schwarz, wirft im nächsten Leg der Partner weiter (vorher noch einmal derselbe).
 import { tr } from './i18n.js';
 import { x01 } from './rules/x01.js';
 import { cricket, mickey, shove } from './rules/cricket.js';
@@ -77,14 +82,19 @@ import { highlow } from './rules/highlow.js';
 import { snooker } from './rules/snooker.js';
 import { engcricket } from './rules/engcricket.js';
 import { football } from './rules/football.js';
+import { castle } from './rules/castle.js';
+import { tennis } from './rules/tennis.js';
+import { atc180 } from './rules/atc180.js';
+import { cotrain } from './rules/cotrain.js';
 
 export const RULES = {
   x01, cricket, atc, shanghai, killer, bobs, halveit, c121,
   ttt, hare, follow, chase, golf, knockout, ninelives, blindkiller, mickey, bermuda, gotcha, shove, dbl, jdc, gallery,
   baseball, fives, steeples, war, scram, countup, highlow, snooker, engcricket, football,
+  castle, tennis, atc180, cotrain,
 };
 
-export const RV = 2;
+export const RV = 3;
 const zeros = (n) => Array(n).fill(0);
 
 // ---------- Zufall je Leg ----------
@@ -174,7 +184,8 @@ function nextPlayer(st, p) {
 // Darf der aktuelle Werfer seine Aufnahme jetzt beenden? Für die Taste „Fertig" in der App.
 export const canStop = (st) => Boolean(!st.finished && st.turn && st.rule.canStop?.(st.leg, st.current, st.cfg, st.turn));
 
-function step(st, d) {
+// Ein Eintrag der Dartliste. Exportiert (ab 0.17.0), damit reine Bot-Spiele im Turnier ohne Replay je Dart laufen.
+export function step(st, d) {
   if (st.finished) return;
   const p = st.current;
   const t = st.turn;
@@ -208,7 +219,8 @@ function closeTurn(st, p, info) {
   t.marks = t.infos.reduce((a, i) => a + i.marks, 0);
   st.turns.push(t);
   st.round[p]++;
-  if (end.again !== true) st.sideTurns[p]++; // again: true behält auch im Team den Werfer
+  // again: true behält auch im Team den Werfer. Ist das Leg zu Ende, gibt es keine Fortsetzung (ab rv 3).
+  if (end.again !== true || (st.base.rv >= 3 && (winner !== null || draw))) st.sideTurns[p]++;
   st.lastEvent = { type: winner !== null || draw ? 'leg' : info.bust ? 'bust' : end.event || 'turn', turn: t, p: winner ?? p };
 
   if (winner !== null) return legWon(st, winner);

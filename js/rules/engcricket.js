@@ -25,7 +25,7 @@ export const ecLeft = (leg, cfg) => cfg.wickets - leg.wickets;
 export const engcricket = {
   id: 'engcricket',
   title: () => 'English Cricket',
-  subtitle: (cfg) => [`${cfg.wickets} Wickets`, cfg.innings > 1 ? tr('{n} Innings je Seite', { n: cfg.innings }) : '',
+  subtitle: (cfg) => [trn(cfg.wickets, '1 Wicket', '{n} Wickets'), cfg.innings > 1 ? tr('{n} Innings je Seite', { n: cfg.innings }) : '',
     cfg.runs === 'all' ? tr('jeder Punkt zählt') : tr('Runs über 40'), cfg.batBull === 'wicket' ? tr('Bull kostet Wickets') : ''].filter(Boolean).join(' · '),
   defaults: { wickets: 10, innings: 1, runs: 'over40', batBull: 'points' },
   minPlayers: 2,

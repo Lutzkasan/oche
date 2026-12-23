@@ -1,6 +1,7 @@
 // X01 (301, 501, 701, 1001) mit Single/Double/Master In und Out.
 // Ein Dart ist {s, m}: s = Segment (0 = daneben, 1-20, 25 = Bull), m = 1/2/3.
 
+import { starts } from './start.js';
 export const value = (d) => d.s * d.m;
 
 // Regel, ob ein Dart das Leg eröffnen bzw. beenden darf
@@ -33,9 +34,9 @@ export const x01 = {
 
   initLeg(cfg, n) {
     return {
-      rem: Array(n).fill(cfg.start),
+      rem: starts(cfg, n, cfg.start),
       opened: Array(n).fill(cfg.in === 'single'),
-      turnRem: Array(n).fill(cfg.start),
+      turnRem: starts(cfg, n, cfg.start),
       turnOpened: Array(n).fill(cfg.in === 'single'),
     };
   },

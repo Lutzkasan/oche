@@ -15,6 +15,7 @@
 import { replay } from './engine.js';
 import { followTry } from './rules/follow.js';
 import { galleryOwn } from './rules/gallery.js';
+import { BANDS, bandOf } from './rules/cotrain.js';
 
 const base = () => ({ matches: 0, won: 0, solo: 0, legs: 0, vsLegs: 0, legsWon: 0, darts: 0, history: [], legHistory: [] });
 const legKey = (x) => x.setNo + '-' + x.legNo;
@@ -57,8 +58,9 @@ function addEnds(e, ctx) {
   if (ctx.team) return; // Endstand gehört der Seite, siehe Kopf
   let sum = 0;
   for (const r of st.legResults) {
-    sum += r.scores[p];
-    e.bestScore = Math.max(e.bestScore ?? -Infinity, r.scores[p]);
+    const own = r.scores[p] - ctx.lead; // Vorsprung (Handicap) ist nicht geworfen
+    sum += own;
+    e.bestScore = Math.max(e.bestScore ?? -Infinity, own);
   }
   e.finishedLegs += st.legResults.length;
   e.scoreSum += sum;
@@ -332,6 +334,22 @@ export const STATS = {
     fin(ga) { finEnds(ga); ga.rate = rate(ga.checks, ga.attempts); ga.dartsPerCheck = rate(ga.checkDarts, ga.checks); },
   },
 
+  // Checkout-Trainer: Jede Aufgabe ist eine Aufnahme, gehört also auch im Team genau einem Spieler. Nur der Bestwert gehört der Seite.
+  // rests: Quote je Rest, bands: Quote je Stufe. Aufgaben im Stechen zählen zur Quote, nicht zum Bestwert.
+  cotrain: {
+    init: () => ({ ...base(), checks: 0, attempts: 0, checkDarts: 0, bestScore: null, rests: {}, bands: Object.fromEntries(Object.keys(BANDS).map((b) => [b, { tries: 0, hits: 0 }])) }),
+    add(c, ctx) {
+      const tries = ctx.myDarts.filter((d) => d.checkout || d.fail), checks = tries.filter((d) => d.checkout);
+      c.attempts += tries.length;
+      c.checks += checks.length;
+      c.checkDarts += checks.reduce((m, d) => m + d.attemptDarts, 0);
+      for (const d of tries) for (const e of [(c.rests[d.target] ||= { tries: 0, hits: 0 }), c.bands[bandOf(d.target)]]) { e.tries++; if (d.checkout) e.hits++; }
+      if (tries.length) push(c, ctx, (checks.length / tries.length) * 100);
+      if (!ctx.team) for (const r of ctx.st.legResults) c.bestScore = Math.max(c.bestScore ?? 0, r.scores[ctx.p]);
+    },
+    fin(c) { c.rate = rate(c.checks, c.attempts); c.dartsPerCheck = rate(c.checkDarts, c.checks); },
+  },
+
   baseball: {
     init: () => ({ ...ends(), runs: 0, perfect: 0 }),
     add(b, ctx) {
@@ -455,6 +473,52 @@ export const STATS = {
     fin(f) { f.rate = rate(f.goals, f.shots); f.avgToBall = rate(f.toBall, f.ballLegs); },
   },
 
+  castle: {
+    init: () => ({ ...base(), hits: 0, turns: 0, built: 0, razed: 0, bestLeg: null }),
+    add(c, ctx) {
+      const built = ctx.myDarts.reduce((m, d) => m + d.built, 0);
+      c.hits += hitsOf(ctx);
+      c.turns += ctx.myTurns.length;
+      c.built += built;
+      c.razed += ctx.myDarts.reduce((m, d) => m + d.razed, 0);
+      push(c, ctx, rate(built, ctx.myTurns.length));
+    },
+    fin(c) { c.hitRate = rate(c.hits, c.darts); c.builtPerTurn = rate(c.built, c.turns); c.razedPerLeg = rate(c.razed, c.legs); },
+  },
+
+  // Punkte beim eigenen Aufschlag und beim eigenen Rückschlag. Wiederholte Punkte (gleiche Zahl) zählen nicht.
+  tennis: {
+    init: () => ({ ...base(), serves: 0, servesWon: 0, returns: 0, returnsWon: 0, aces: 0, faults: 0 }),
+    add(t, ctx) {
+      const pts = ctx.myTurns.filter((x) => x.tn && x.tn.won !== null);
+      const sv = pts.filter((x) => x.tn.role === 'serve'), rt = pts.filter((x) => x.tn.role === 'return');
+      const won = (l) => l.filter((x) => x.tn.won).length;
+      t.serves += sv.length; t.servesWon += won(sv);
+      t.returns += rt.length; t.returnsWon += won(rt);
+      t.aces += sv.filter((x) => x.tn.ace).length;
+      t.faults += sv.filter((x) => x.tn.fault).length;
+      if (pts.length) push(t, ctx, (won(pts) / pts.length) * 100);
+    },
+    fin(t) {
+      t.serveRate = rate(t.servesWon, t.serves); t.returnRate = rate(t.returnsWon, t.returns);
+      t.points = t.serves + t.returns; t.pointsWon = t.servesWon + t.returnsWon; t.pointRate = rate(t.pointsWon, t.points);
+    },
+  },
+
+  // Endstand ohne Stechen (leg.score). Triple-Quote und Ø je Runde nur aus den 20 bzw. 21 Runden.
+  atc180: {
+    init: () => ({ ...ends(), points: 0, rounds: 0, trebles: 0, aimed: 0 }),
+    add(a, ctx) {
+      addEnds(a, ctx);
+      const own = ctx.myDarts.filter((d) => !d.tb);
+      a.aimed += own.length;
+      a.points += own.reduce((m, d) => m + d.pts, 0);
+      a.trebles += own.filter((d) => d.pts === 3).length;
+      a.rounds += ctx.myTurns.filter((t) => !t.infos[0]?.tb).length;
+    },
+    fin(a) { finEnds(a); a.trebleRate = rate(a.trebles, a.aimed); a.ppr = rate(a.points, a.rounds); },
+  },
+
   // Scorer-Summe je Leg aus dem Leg-Ende, Stopper-Darts nur aus fertigen Legs
   scram: {
     init: () => ({ ...base(), scoreSum: 0, finishedLegs: 0, bestScore: null, stopDarts: 0 }),
@@ -490,6 +554,12 @@ function legSlice(ctx, r) {
   };
 }
 
+// X01-Startwert eines Spielers. Mit Handicap startet seine Seite mit einem eigenen Wert.
+export function ownStart(g, playerId) {
+  const i = playerId == null ? -1 : g.playerIds.indexOf(playerId);
+  return (i >= 0 && g.config.handicap?.[Array.isArray(g.config.team) ? g.config.team[i] : i]) || g.config.start;
+}
+
 // Zählt ein Spiel in die Zähler s eines Modus (oder eines Startwerts bei X01)
 function tally(s, def, ctx, solo) {
   const { st, p, finished, won } = ctx;
@@ -502,7 +572,7 @@ function tally(s, def, ctx, solo) {
     if (!solo) s.vsLegs++;
     if (r.winner === p) {
       if (!solo) s.legsWon++;
-      if ('bestLeg' in s && !ctx.team && (s.bestLeg === null || r.darts[p] < s.bestLeg)) s.bestLeg = r.darts[p];
+      if ('bestLeg' in s && !ctx.team && !ctx.eased && (s.bestLeg === null || r.darts[p] < s.bestLeg)) s.bestLeg = r.darts[p];
     }
   }
   if (def.ownDarts !== false) s.darts += ctx.myDarts.length;
@@ -534,9 +604,13 @@ export function playerStats(playerId, games) {
       if (d.s === 0) board.miss++;
       else board.counts[d.s + '-' + d.m] = (board.counts[d.s + '-' + d.m] || 0) + 1;
     }
-    const ctx = { g, st, p, who, team, myDarts, myTurns: st.turns.filter((t) => t.who === who), finished, won };
+    // Handicap (ab 0.18.0): Ein Vorsprung verkürzt das Leg, es taugt dann nicht als „Bestes Leg“ (eased). In X01 zählt es bei
+    // dem Startwert, mit dem der Spieler selbst gestartet ist (ownStart). lead zieht geschenkte Punkte im Count-Up ab.
+    const hc = g.config.handicap?.[p];
+    const eased = g.mode !== 'x01' && hc > (g.config.lives ?? 0), lead = g.mode === 'countup' ? hc || 0 : 0;
+    const ctx = { g, st, p, who, team, eased, lead, myDarts, myTurns: st.turns.filter((t) => t.who === who), finished, won };
     tally(s, def, ctx, solo);
-    if (g.mode === 'x01') tally(s.byStart[g.config.start] ||= def.init(), def, ctx, solo);
+    if (g.mode === 'x01') tally(s.byStart[ownStart(g, playerId)] ||= def.init(), def, ctx, solo);
     // Verlauf je Leg: nur aus beendeten Spielen, wie bisher der Verlauf je Match
     if (finished) {
       for (const r of st.legResults) {
@@ -574,13 +648,14 @@ export function rangeOf(filter, now = Date.now()) {
 
 // filter: { days: Zahl oder null, custom: true mit from/to ('JJJJ-MM-TT', beide Tage eingeschlossen),
 //           mode: 'all' | Modus-ID | X01-Startwert ('301', '501', …) }
-export function filterGames(games, filter, now = Date.now()) {
+// who: Startwert dieses Spielers (Handicap), sonst der des Spiels
+export function filterGames(games, filter, now = Date.now(), who = null) {
   const [from, to] = rangeOf(filter, now);
   return games.filter((g) => {
     const t = gameTime(g);
     if (t < from || t > to) return false;
     if (filter.mode === 'all' || !filter.mode) return true;
-    if (/^\d+$/.test(filter.mode)) return g.mode === 'x01' && String(g.config.start) === filter.mode;
+    if (/^\d+$/.test(filter.mode)) return g.mode === 'x01' && String(ownStart(g, who)) === filter.mode;
     return g.mode === filter.mode;
   });
 }

@@ -13,6 +13,8 @@ import { hareTarget } from '../js/rules/hare.js';
 import { jdcPlan, jdcGrade } from '../js/rules/jdc.js';
 import { galleryPoints } from '../js/rules/gallery.js';
 import { outStep } from '../js/rules/checks.js';
+import { BANDS, bandOf } from '../js/rules/cotrain.js';
+import { samples, weakRests, weakFor, progress, weekStart, weekPlan, levelOf, AREAS, LEVELS, LEVEL_STEPS } from '../js/training.js';
 import { importAll, mergeItems, tombstone, SCHEMA, sanitize, validGame, validPlayer, validConfig, validDart } from '../js/db.js';
 
 // Schreibweise der Darts: 20, D20, T20, 25, BULL, - (daneben), X (Aufnahme beenden, Taste „Fertig")
@@ -1124,7 +1126,7 @@ ok('Spielerzahl je Modus', () => {
 
 ok('Sicherung: unbekannter Modus oder neueres Schema wird abgelehnt', async () => {
   const base = { app: 'oche', players: [], games: [] };
-  assert.equal(SCHEMA, 15);
+  assert.equal(SCHEMA, 19);
   await assert.rejects(importAll({ ...base, schema: 99 }), /neueren App-Version/);
   await assert.rejects(importAll({ ...base, schema: SCHEMA, games: [{ id: 'g', mode: 'darts9000' }] }), /darts9000/);
 });
@@ -1834,7 +1836,7 @@ ok('Bot: X01-Taktik – Checkout nach Tabelle, Double In, kein Wurf ins Aus', ()
   assert.equal(bot.botAim(in2, 100).aim.m, 2);
 });
 
-ok('Bot: spielt jeden der 33 Modi bis zum Ende, ohne abgewiesenen Eintrag', () => {
+ok('Bot: spielt jeden Modus bis zum Ende, ohne abgewiesenen Eintrag', () => {
   for (const mode of Object.keys(RULES)) {
     const min = RULES[mode].minPlayers || 1, max = RULES[mode].maxPlayers || 4;
     const n = Math.max(min, Math.min(2, max));
@@ -1924,63 +1926,97 @@ ok('Teams: Prüfung und Bots im Team spielen bis zum Ende', () => {
   }
 });
 
-// ---------- 0.13.0: Englisch ----------
+// ---------- 0.13.0: Englisch, 0.16.0: Spanisch ----------
 const { allKeys, placeholders } = await import('../tools/i18n-keys.mjs');
 const { EN } = await import('../js/lang/en.js');
+const { ES } = await import('../js/lang/es.js');
 const { HELP_DE, TERMS_DE } = await import('../js/help.js');
 const { HELP_EN, TERMS_EN } = await import('../js/help-en.js');
+const { HELP_ES, TERMS_ES } = await import('../js/help-es.js');
+// german: deutsche Zeichen, die die Sprache selbst nicht kennt. words: deutsche Wörter, die dort nicht vorkommen dürfen.
+const LANG_SETS = [
+  { name: 'Englisch', code: 'en', dict: EN, help: HELP_EN, terms: TERMS_EN, round: 'Round', goal: /Bring your score/ },
+  { name: 'Spanisch', code: 'es', dict: ES, help: HELP_ES, terms: TERMS_ES, round: 'Ronda', goal: /Baja tu puntuación/ },
+];
+const GERMAN_CHARS = /[äöüÄÖÜß„]/;
 
-ok('Englisch: jeder Text im Code steht in en.js, mit denselben Platzhaltern, nichts Unbenutztes', () => {
-  const { keys, bad } = allKeys();
-  assert.deepEqual(bad, [], 'tr()/trn() nur mit Text-Literalen');
-  const missing = [...new Set(keys.filter((k) => !(k.key in EN)).map((k) => `${k.at} ${k.key}`))];
-  assert.deepEqual(missing, []);
-  for (const k of new Set(keys.map((x) => x.key))) assert.equal(placeholders(EN[k]), placeholders(k), `Platzhalter in „${k}“`);
-  const used = new Set(keys.map((k) => k.key));
-  assert.deepEqual(Object.keys(EN).filter((k) => !used.has(k)), []);
-  assert.ok(keys.length > 600);
-});
-
-ok('Englisch: keine deutschen Zeichen in den Übersetzungen und Spielerklärungen', () => {
-  const de = /[äöüÄÖÜß„]/;
-  for (const [k, v] of Object.entries(EN)) assert.ok(!de.test(v), `en.js: ${k} → ${v}`);
-  const walk = (o, at) => Object.entries(o).forEach(([k, v]) => (typeof v === 'string' ? assert.ok(!de.test(v), `${at}.${k}`) : walk(v, `${at}.${k}`)));
-  walk(HELP_EN, 'HELP_EN'); walk(TERMS_EN, 'TERMS_EN');
-});
-
-ok('Englisch: Spielerklärungen haben dieselben Modi und Optionen wie die deutschen', () => {
-  assert.deepEqual(Object.keys(HELP_EN).sort(), Object.keys(HELP_DE).sort());
-  for (const m of Object.keys(HELP_DE)) {
-    for (const k of ['goal', 'turn', 'score', 'win', 'example']) assert.ok(HELP_EN[m][k], `${m}.${k}`);
-    assert.deepEqual(Object.keys(HELP_EN[m].opts).sort(), Object.keys(HELP_DE[m].opts).sort(), m);
-  }
-  // „Runde“ und „Leg“ hängt die App immer an (app.js, helpHtml)
-  assert.ok('Round' in TERMS_EN && 'Leg' in TERMS_EN && 'Runde' in TERMS_DE);
-});
-
-// Die Sprache steht beim Laden fest. Englisch läuft deshalb in einem eigenen Prozess mit OCHE_LANG=en.
-ok('Englisch: Modi, Untertitel und Optionen erscheinen englisch', () => {
-  const { execFileSync } = process.getBuiltinModule('node:child_process');
-  const code = `
-    const { MODES } = await import('./js/modes.js');
-    const { RULES } = await import('./js/engine.js');
-    const { HELP, TERMS } = await import('./js/help.js');
-    const out = [];
-    for (const [m, u] of Object.entries(MODES)) {
-      out.push(u.label);
-      for (const [, label, vals] of u.opts || []) { out.push(label); for (const [v, t] of vals) out.push(t); }
-      for (const [, , vals] of u.opts || []) for (const [v] of vals) {
-        const s = Object.fromEntries((u.opts || []).map(([k, , vs]) => [k, vs[0][0]]));
-        try { out.push(RULES[m].subtitle({ ...RULES[m].defaults, ...u.config(s), targets: [121, 122], numbers: [1, 2, 3, 4, 5, 6] })); } catch {}
-      }
+for (const L of LANG_SETS) {
+  ok(`${L.name}: jeder Text im Code steht in ${L.code}.js, mit denselben Platzhaltern, nichts Unbenutztes`, () => {
+    const { keys, bad } = allKeys();
+    assert.deepEqual(bad, [], 'tr()/trn() nur mit Text-Literalen');
+    const missing = [...new Set(keys.filter((k) => !(k.key in L.dict)).map((k) => `${k.at} ${k.key}`))];
+    assert.deepEqual(missing, []);
+    for (const k of new Set(keys.map((x) => x.key))) {
+      assert.equal(placeholders(L.dict[k]), placeholders(k), `Platzhalter in „${k}“`);
+      // Leerzeichen am Rand trennen angehängte Teile (' Punkte', 'Hase ')
+      assert.equal(/^\s/.test(L.dict[k]) + '|' + /\s$/.test(L.dict[k]), /^\s/.test(k) + '|' + /\s$/.test(k), `Rand von „${k}“`);
     }
-    console.log(JSON.stringify({ out, help: HELP.x01.goal, term: Object.keys(TERMS)[0] }));`;
-  const r = JSON.parse(execFileSync(process.execPath, ['--input-type=module', '-e', code], { cwd: new URL('..', import.meta.url), env: { ...process.env, OCHE_LANG: 'en' } }).toString());
-  const german = r.out.filter((x) => /[äöüÄÖÜß]|\b(und|mit|ohne|nach|oder|Runde|Leben|Ziel|Treffer|Zahl)\b/.test(x));
-  assert.ok(r.out.length > 300, String(r.out.length));
-  assert.deepEqual(german, []);
-  assert.match(r.help, /Bring your score/);
-  assert.equal(r.term, 'Round');
+    const used = new Set(keys.map((k) => k.key));
+    assert.deepEqual(Object.keys(L.dict).filter((k) => !used.has(k)), []);
+    assert.ok(keys.length > 600);
+  });
+
+  ok(`${L.name}: keine deutschen Zeichen in den Übersetzungen und Spielerklärungen`, () => {
+    for (const [k, v] of Object.entries(L.dict)) assert.ok(v.trim() !== '' && !GERMAN_CHARS.test(v), `${L.code}.js: ${k} → ${v}`);
+    const walk = (o, at) => Object.entries(o).forEach(([k, v]) => (typeof v === 'string' ? assert.ok(!GERMAN_CHARS.test(v), `${at}.${k}`) : walk(v, `${at}.${k}`)));
+    walk(L.help, 'HELP'); walk(L.terms, 'TERMS');
+  });
+
+  ok(`${L.name}: Spielerklärungen haben dieselben Modi, Optionen und Zahlen wie die deutschen`, () => {
+    assert.deepEqual(Object.keys(L.help).sort(), Object.keys(HELP_DE).sort());
+    for (const m of Object.keys(HELP_DE)) {
+      for (const k of ['goal', 'turn', 'score', 'win', 'example']) assert.ok(L.help[m][k], `${m}.${k}`);
+      assert.deepEqual(Object.keys(L.help[m].opts).sort(), Object.keys(HELP_DE[m].opts).sort(), m);
+    }
+    // „Runde“ und „Leg“ hängt die App immer an (app.js, helpHtml)
+    assert.ok(L.round in L.terms && 'Leg' in L.terms && 'Runde' in TERMS_DE);
+    assert.equal(L.dict.Runde, L.round);
+    // Jeder Begriff kommt in mindestens einer Erklärung vor, sonst zeigt die App ihn nie. MPR steht in der Statistik, Set im Setup.
+    const all = Object.values(L.help).map((h) => [h.goal, h.turn, h.score, h.win, h.example, ...Object.values(h.opts)].join(' ')).join(' ');
+    for (const t of Object.keys(L.terms)) if (!['MPR', 'Set'].includes(t)) assert.match(all, new RegExp(`\\b${t}`, 'i'), t);
+  });
+
+  // Die Sprache steht beim Laden fest. Jede Sprache läuft deshalb in einem eigenen Prozess mit OCHE_LANG.
+  ok(`${L.name}: Modi, Untertitel und Optionen erscheinen übersetzt`, () => {
+    const { execFileSync } = process.getBuiltinModule('node:child_process');
+    const code = `
+      const { MODES } = await import('./js/modes.js');
+      const { RULES } = await import('./js/engine.js');
+      const { HELP, TERMS } = await import('./js/help.js');
+      const out = [];
+      for (const [m, u] of Object.entries(MODES)) {
+        out.push(u.label);
+        for (const [, label, vals] of u.opts || []) { out.push(label); for (const [v, t] of vals) out.push(t); }
+        for (const [, , vals] of u.opts || []) for (const [v] of vals) {
+          const s = Object.fromEntries((u.opts || []).map(([k, , vs]) => [k, vs[0][0]]));
+          try { out.push(RULES[m].subtitle({ ...RULES[m].defaults, ...u.config(s), targets: [121, 122], numbers: [1, 2, 3, 4, 5, 6] })); } catch {}
+        }
+      }
+      console.log(JSON.stringify({ out, help: HELP.x01.goal, term: Object.keys(TERMS)[0] }));`;
+    const r = JSON.parse(execFileSync(process.execPath, ['--input-type=module', '-e', code], { cwd: new URL('..', import.meta.url), env: { ...process.env, OCHE_LANG: L.code } }).toString());
+    const german = r.out.filter((x) => /[äöüÄÖÜß]|\b(und|mit|ohne|nach|oder|Runde|Leben|Ziel|Treffer|Zahl)\b/.test(x));
+    assert.ok(r.out.length > 300, String(r.out.length));
+    assert.deepEqual(german, []);
+    assert.match(r.help, L.goal);
+    assert.equal(r.term, L.round);
+  });
+}
+
+ok('Sprachwahl: gespeicherte Wahl vor Gerätesprache, de/es erkannt, alles andere Englisch', () => {
+  const { execFileSync } = process.getBuiltinModule('node:child_process');
+  const run = (device, saved) => execFileSync(process.execPath, ['--input-type=module', '-e', `
+    Object.defineProperty(globalThis, 'localStorage', { value: { getItem: () => ${JSON.stringify(saved)} }, configurable: true });
+    Object.defineProperty(globalThis, 'navigator', { value: { language: ${JSON.stringify(device)} }, configurable: true });
+    const { LANG, LOCALE } = await import('./js/i18n.js');
+    console.log(LANG + ' ' + LOCALE);`], { cwd: new URL('..', import.meta.url) }).toString().trim();
+  assert.equal(run('es-ES', null), 'es es-ES');
+  assert.equal(run('es-419', null), 'es es-ES');
+  assert.equal(run('de-AT', null), 'de de-DE');
+  assert.equal(run('fr-FR', null), 'en en-GB');
+  assert.equal(run('et-EE', null), 'en en-GB'); // Estnisch
+  assert.equal(run('de-DE', 'es'), 'es es-ES');
+  assert.equal(run('es-ES', 'de'), 'de de-DE');
+  assert.equal(run('es-ES', 'xx'), 'es es-ES');
 });
 
 // ---------- 0.15.0: English Cricket, Football, Teams in allen Spielen ----------
@@ -2057,7 +2093,7 @@ ok('Statistik: English Cricket und Football', () => {
 ok('Teams: jeder Modus bietet sie an und beschreibt sie in der Hilfe', () => {
   for (const [m, u] of Object.entries(M11)) {
     assert.equal(u.teams, true, m); assert.equal(u.opts.filter(([k]) => k === 'teams').length, 1, m);
-    assert.ok(HELP_DE[m].opts.teams && HELP_EN[m].opts.teams, m);
+    assert.ok(HELP_DE[m].opts.teams && HELP_EN[m].opts.teams && HELP_ES[m].opts.teams, m);
   }
 });
 
@@ -2118,6 +2154,569 @@ ok('Teams: Statistik zählt Runden des Spielers, keine Leg-Werte der Seite', () 
   const a = playerStats('p0', [g]).countup, c = playerStats('p2', [g]).countup;
   assert.equal(a.ppr, 180); assert.equal(c.ppr, 3); assert.equal(a.finishedLegs, 0); assert.equal(a.bestScore, null);
   assert.equal(a.won, 1); assert.equal(c.won, 1); assert.equal(playerStats('p1', [g]).countup.won, 0);
+});
+
+// ---------- 0.16.0: Castle, Tennis, 180 Around the Clock ----------
+const CA = (o = {}) => ({ ...RULES.castle.defaults, numbers: [20, 5, 9], ...o });
+const TN = (o = {}) => ({ ...RULES.tennis.defaults, ...o });
+const A1 = (o = {}) => ({ ...RULES.atc180.defaults, ...o });
+
+ok('Castle: bauen, abreißen nie unter 0, 15 Steine gewinnen sofort, Überzählige verfallen', () => {
+  let st = replay(game('castle', CA(), 3, 'T20 D20 20  D5 T20 T20  T5 7 -'));
+  assert.deepEqual(st.leg.bricks, [0, 0, 0]); // 6 − 6, 2 − 3 → 0
+  assert.deepEqual([st.darts[4].razed, st.darts[5].razed, st.darts[6].razed], [3, 3, 2]);
+  assert.equal(st.darts[7].hit, false);
+  st = replay(game('castle', CA(), 2, 'T20 T20 T20  - - -  T20 D20 T20'));
+  assert.equal(st.finished, true); assert.equal(st.leg.bricks[0], 15); assert.equal(st.darts.at(-1).built, 1);
+  st = replay(game('castle', CA({ goal: 10 }), 2, 'T20 T20 T20  - - -  20'));
+  assert.equal(st.winner, 0);
+  const c = playerStats('p0', [done(game('castle', CA({ goal: 10 }), 2, 'T20 T20 T5  D5 - -  T20 D5 20'))]).castle;
+  assert.equal(c.built, 10); assert.equal(c.razed, 2); assert.equal(c.bestLeg, 6);
+});
+
+ok('Castle: jedes Leg lost neue, verschiedene Zahlen aus', () => {
+  const cfg = prepareConfig('castle', { goal: 10, legs: 3, sets: 1 }, 3, 5);
+  assert.equal(new Set(cfg.numbers).size, 3);
+  assert.notDeepEqual(RULES.castle.draw(cfg, 3, rng(1)).numbers, RULES.castle.draw(cfg, 3, rng(2)).numbers);
+});
+
+// Punkte im Spiel: Ass des Aufschlägers. Links D11, rechts D6.
+const aces = (n) => Array.from({ length: n }, (_, i) => (i % 2 ? 'D6' : 'D11')).join(' ');
+
+ok('Tennis: Aufschlag, Rückschlag, Ass, Doppelfehler, Wiederholung', () => {
+  let st = replay(game('tennis', TN(), 2, '11 T11 8  T11 11 -'));
+  assert.equal(st.lastEvent.type, 'again'); assert.equal(st.current, 0); assert.deepEqual(st.leg.pts, [0, 0]); assert.equal(st.leg.half, 0);
+  st = replay(game('tennis', TN(), 2, '11 T11 8  T11 D11'));
+  assert.deepEqual(st.leg.pts, [0, 1]); assert.equal(st.current, 0); assert.equal(st.leg.half, 1); // gewonnen mit dem zweiten Dart
+  st = replay(game('tennis', TN(), 2, '11 T11 8  11 11 11'));
+  assert.deepEqual(st.leg.pts, [1, 0]);
+  st = replay(game('tennis', TN(), 2, 'D11')); // Ass
+  assert.deepEqual(st.leg.pts, [1, 0]); assert.equal(st.current, 0); assert.equal(st.dartEvent.type, 'ace');
+  st = replay(game('tennis', TN(), 2, '20 3')); // Netz, zwei Darts daneben
+  assert.deepEqual(st.leg.pts, [0, 1]); assert.equal(st.dartEvent.type, 'fault'); assert.equal(st.current, 0);
+  st = replay(game('tennis', TN(), 2, '6 D11 T11')); // zweiter Dart gilt, ist aber kein Ass
+  assert.equal(st.leg.target, 11); assert.equal(st.leg.bar, 5); assert.equal(st.current, 1);
+  st = replay(game('tennis', TN({ ace: false }), 2, 'D11 - -'));
+  assert.equal(st.leg.bar, 2); assert.equal(st.current, 1);
+});
+
+ok('Tennis: Spiel zu 40, Aufschlagwechsel, Einstand aufs Bull bis 3', () => {
+  let st = replay(game('tennis', TN(), 2, aces(4)));
+  assert.deepEqual(st.leg.games, [1, 0]); assert.equal(st.leg.server, 1); assert.equal(st.current, 1); assert.equal(st.leg.half, 0);
+  // Rückschläger gewinnt das Spiel und schlägt gleich selbst auf
+  st = replay(game('tennis', TN(), 2, '- - - - - - - -'));
+  assert.deepEqual(st.leg.games, [0, 1]); assert.equal(st.current, 1); assert.equal(st.leg.server, 1);
+  const deuce = `${aces(3)} - - - - - -`;
+  st = replay(game('tennis', TN(), 2, deuce));
+  assert.equal(st.leg.phase, 'deuce'); assert.equal(st.current, 0); assert.equal(st.lastEvent.type, 'deuce');
+  st = replay(game('tennis', TN(), 2, `${deuce} BULL 25 - -  BULL - 25`)); // Ass, dann 1 gegen 3 (der Bull des Gegners reicht schon)
+  assert.deepEqual(st.leg.tb, [1, 1]);
+  st = replay(game('tennis', TN(), 2, `${deuce} BULL BULL BULL`));
+  assert.deepEqual(st.leg.games, [1, 0]); assert.equal(st.leg.phase, 'game'); assert.deepEqual(st.leg.tb, [0, 0]);
+});
+
+ok('Tennis: Satz kurz bis 4 mit Tiebreak bei 3:3, lang mit zwei Spielen Vorsprung und Tiebreak bis 7', () => {
+  const holds = (n) => Array(n).fill(aces(4)).join(' ');
+  let st = replay(game('tennis', TN(), 2, `${holds(1)} ${'- - '.repeat(4)} ${holds(1)} ${'- - '.repeat(4)}`));
+  assert.equal(st.finished, true); assert.equal(st.winner, 0); assert.deepEqual(st.legResults[0].scores, [4, 0]);
+  st = replay(game('tennis', TN(), 2, holds(6)));
+  assert.deepEqual(st.leg.games, [3, 3]); assert.equal(st.leg.phase, 'set'); assert.equal(st.current, 0);
+  st = replay(game('tennis', TN(), 2, `${holds(6)} BULL BULL`)); // Aufschlag: 0, dann zweimal 1
+  assert.deepEqual(st.leg.tb, [1, 1]); assert.equal(st.current, 1);
+  st = replay(game('tennis', TN(), 2, `${holds(6)} BULL BULL BULL BULL BULL`));
+  assert.equal(st.finished, true); assert.equal(st.winner, 0); assert.deepEqual(st.legResults[0].scores, [4, 3]);
+  st = replay(game('tennis', TN({ set: 'long' }), 2, holds(11)));
+  assert.deepEqual(st.leg.games, [6, 5]); assert.equal(st.finished, false);
+  st = replay(game('tennis', TN({ set: 'long' }), 2, holds(12)));
+  assert.equal(st.leg.phase, 'set');
+  st = replay(game('tennis', TN({ set: 'long' }), 2, `${holds(12)} ${'BULL '.repeat(12)}`));
+  assert.deepEqual(st.leg.tb, [6, 6]); assert.equal(st.finished, false);
+  // Zweites Leg: Der andere schlägt zuerst auf
+  st = replay(game('tennis', TN({ legs: 2 }), 2, `${holds(1)} ${'- - '.repeat(4)} ${holds(1)} ${'- - '.repeat(4)}`));
+  assert.equal(st.leg.server, 1); assert.equal(st.current, 1);
+});
+
+ok('Tennis: Statistik trennt Aufschlag und Rückschlag, wiederholte Punkte zählen nicht', () => {
+  const g = done(game('tennis', TN(), 2, 'D11  6 - -  6 - -  6 - -  - - -  20 20'));
+  const a = playerStats('p0', [g]).tennis, b = playerStats('p1', [g]).tennis;
+  assert.deepEqual([a.serves, a.servesWon, a.aces, a.faults], [3, 2, 1, 1]);
+  assert.deepEqual([b.returns, b.returnsWon, b.serves], [1, 0, 0]);
+});
+
+ok('180 Around the Clock: Triple 3, Single und Double 1, höchstens 180, mit Bull 189', () => {
+  const all = Array.from({ length: 20 }, (_, i) => `T${i + 1} T${i + 1} T${i + 1}`).join(' ');
+  let st = replay(game('atc180', A1(), 1, all));
+  assert.equal(st.finished, true); assert.equal(st.leg.score[0], 180);
+  st = replay(game('atc180', A1({ bull: true }), 1, `${all} BULL BULL BULL`));
+  assert.equal(st.leg.score[0], 189);
+  st = replay(game('atc180', A1(), 1, 'T1 1 D1  T1 2 25'));
+  assert.equal(st.leg.score[0], 6); assert.equal(st.finished, false);
+  st = replay(game('atc180', A1({ bull: true }), 1, `${all} 25 - -`));
+  assert.equal(st.leg.score[0], 181);
+});
+
+ok('180 Around the Clock: Nullrunde friert ein, Gleichstand geht aufs Bull, Endstand bleibt', () => {
+  let st = replay(game('atc180', A1({ freeze: true }), 2, '1 - -  - - -  2 - -  3 - -'));
+  assert.equal(st.leg.frozen[1], 1); assert.equal(st.leg.score[0], 3); assert.equal(st.current, 0); // p1 wird übersprungen
+  st = replay(game('atc180', A1({ freeze: true }), 2, 'T1 - -  1 - -  - - -  2 2 2  - - -'));
+  assert.equal(st.finished, true); assert.equal(st.winner, 1); assert.deepEqual(st.legResults[0].scores, [3, 4]);
+  const tie = '1 - -  1 - -  - - -  - - -'; // beide 1 Punkt, beide eingefroren
+  st = replay(game('atc180', A1({ freeze: true }), 2, tie));
+  assert.equal(st.lastEvent.type, 'tiebreak'); assert.equal(st.current, 0);
+  const g = done(game('atc180', A1({ freeze: true }), 2, `${tie}  BULL - -  25 25 -`));
+  st = replay(g);
+  assert.equal(st.winner, 0); assert.deepEqual(st.legResults[0].scores, [1, 1]);
+  const s = playerStats('p0', [g]).atc180;
+  assert.equal(s.bestScore, 1); assert.equal(s.rounds, 2); assert.equal(s.ppr, 0.5); assert.equal(s.trebles, 0);
+  st = replay(game('atc180', A1({ freeze: true }), 1, '1 - -  - - -'));
+  assert.equal(st.finished, true); // allein endet das Spiel mit der Nullrunde
+});
+
+// ---------- 0.17.0: Turnier und Direktvergleich ----------
+const { tourState, roundRobin, bracketOrder, matchCount, ranking, withWalkover, shuffle } = await import('../js/tournament.js');
+const { duelGames, duelRecord, duelSeries, topPair } = await import('../js/duel.js');
+const { validTour } = await import('../js/db.js');
+const { step } = await import('../js/engine.js');
+const { botEntry } = await import('../js/bot.js');
+const { MODES: UI_MODES, setupDefaults: uiDefaults } = await import('../js/modes.js');
+const TOUR = (format, k, o = {}) => ({ id: 't', name: '', format, mode: 'x01', config: { start: 40, in: 'single', out: 'double', legs: 1, sets: 1 }, playerIds: Array.from({ length: k }, (_, i) => 'p' + i), double: false, third: false, walkovers: [], shared: false, createdAt: 1, updatedAt: 1, ...o });
+let clock = 1;
+// Beendetes Spiel einer Begegnung: 40 Rest, der Sieger checkt D20, der andere wirft daneben. First to 1.
+const played = (t, m, winner) => ({ id: 'g' + ++clock, tour: t.id, tmatch: m.key, mode: 'x01', config: { ...t.config }, playerIds: [m.a, m.b], darts: D(winner === m.a ? 'D20' : '- - -  D20'), status: 'finished', winnerId: winner, finishedAt: clock, updatedAt: clock });
+// Spielt das Turnier zu Ende. win(m) liefert den Sieger.
+const runTour = (t, win, games = []) => {
+  for (let i = 0; i < 500; i++) { const x = tourState(t, games); if (x.done || !x.next) return { x, games }; games.push(played(t, x.next, win(x.next))); }
+  throw new Error('kein Ende');
+};
+const lower = (m) => (Number(m.a.slice(1)) < Number(m.b.slice(1)) ? m.a : m.b);
+
+ok('Turnier: jeder gegen jeden trifft jeden einmal, kein Spieler doppelt je Runde, Anwurf gleich verteilt', () => {
+  for (let k = 3; k <= 12; k++) for (const dbl of [false, true]) {
+    const ids = Array.from({ length: k }, (_, i) => i), rounds = roundRobin(ids, dbl), seen = {}, starts = Array(k).fill(0);
+    for (const r of rounds) {
+      assert.equal(new Set(r.flat()).size, r.flat().length);
+      for (const [a, b] of r) { const key = [a, b].sort((x, y) => x - y).join(); seen[key] = (seen[key] || 0) + 1; starts[a]++; }
+    }
+    assert.equal(rounds.flat().length, matchCount('rr', k, { double: dbl }));
+    assert.ok(Object.values(seen).every((v) => v === (dbl ? 2 : 1)));
+    assert.ok(Math.max(...starts) - Math.min(...starts) <= 1, `${k} ${starts}`);
+  }
+});
+
+ok('Turnier: K.-o. mit 3 bis 16 Spielern, Freilose für die Ersten der Setzliste, 1 und 2 erst im Finale', () => {
+  assert.deepEqual(bracketOrder(8), [0, 7, 3, 4, 1, 6, 2, 5]);
+  for (let k = 3; k <= 16; k++) for (const third of [false, true]) {
+    const t = TOUR('ko', k, { third });
+    const { x, games } = runTour(t, lower);
+    assert.equal(games.length, matchCount('ko', k, { third })); assert.equal(x.total, games.length); assert.equal(x.done, true);
+    assert.deepEqual(x.podium.slice(0, 2), [['p0'], ['p1']], `${k}`);
+    if (third) assert.deepEqual(x.podium[2], ['p2']); else assert.ok(x.podium[2].includes('p2'));
+    const byes = x.matches.filter((m) => m.status === 'bye').map((m) => m.winner).sort();
+    assert.deepEqual(byes, t.playerIds.slice(0, byes.length).sort());
+  }
+});
+
+ok('Turnier: Tabelle nach Siegen, Differenz, direktem Vergleich, laufende Begegnung zuerst', () => {
+  const t = TOUR('rr', 4);
+  const { x } = runTour(t, lower);
+  assert.deepEqual(x.table.map((r) => [r.id, r.rank, r.won, r.plus, r.minus]), [['p0', 1, 3, 3, 0], ['p1', 2, 2, 2, 1], ['p2', 3, 1, 1, 2], ['p3', 4, 0, 0, 3]]);
+  // Direkter Vergleich: a und b gleich auf, b schlug a
+  const M = (a, b, w) => ({ a, b, winner: w, status: 'done', score: w === a ? [1, 0] : [0, 1] });
+  assert.deepEqual(ranking(['a', 'b', 'c', 'd'], [M('a', 'b', 'b'), M('a', 'c', 'a'), M('a', 'd', 'a'), M('b', 'c', 'c'), M('b', 'd', 'b'), M('c', 'd', 'd')]), [['b'], ['a'], ['d'], ['c']]);
+  const m = tourState(t, []).matches[4];
+  const g = { ...played(t, m, m.a), darts: D('20'), status: 'active', finishedAt: null, winnerId: null };
+  assert.equal(tourState(t, [g]).next.key, m.key); assert.equal(tourState(t, [g]).matches[4].status, 'running');
+});
+
+ok('Turnier: Dreierkreis an der Spitze geht ins Stechen, notfalls mehrmals, oder teilt den Titel', () => {
+  const t = TOUR('rr', 3), beats = { p0: 'p1', p1: 'p2', p2: 'p0' };
+  const circle = (m) => (beats[m.a] === m.b ? m.a : m.b);
+  let games = [];
+  for (let i = 0; i < 3; i++) games.push(played(t, tourState(t, games).next, circle(tourState(t, games).next)));
+  let x = tourState(t, games);
+  assert.equal(x.done, false); assert.equal(x.tie.length, 3); assert.equal(x.total, 6); assert.match(x.next.key, /^s0r/);
+  assert.deepEqual(tourState({ ...t, shared: true }, games).podium[0].length, 3);
+  for (let i = 0; i < 3; i++) games.push(played(t, tourState(t, games).next, circle(tourState(t, games).next)));
+  assert.match(tourState(t, games).next.key, /^s1r/);
+  ({ x, games } = runTour(t, lower, games));
+  assert.equal(x.done, true); assert.deepEqual(x.podium[0], ['p0']); assert.equal(games.length, 9);
+  assert.equal(x.table[0].played, 2); // die Tabelle zeigt nur die Hauptrunde
+});
+
+ok('Turnier: gelöschtes Spiel öffnet die Begegnung, fremdes Paar zählt nicht, doppelter Import nimmt das erste', () => {
+  const t = TOUR('ko', 4);
+  const { games } = runTour(t, lower);
+  assert.equal(tourState(t, games.slice(0, 2)).next.key, 'k1-0');
+  // Halbfinale fehlt: Das Finalspiel hat keinen gültigen Gegner und zählt nicht
+  const x = tourState(t, games.slice(1));
+  assert.equal(x.done, false); assert.equal(x.next.key, 'k0-0'); assert.equal(x.rounds[1].matches[0].status, 'wait');
+  const m = tourState(t, []).matches[0];
+  const [g1, g2] = [played(t, m, m.a), played(t, m, m.b)];
+  assert.equal(tourState(t, [g2, g1]).matches[0].winner, m.a);
+  assert.equal(tourState(t, [{ ...g1, playerIds: ['p1', 'p2'] }]).matches[0].status, 'open');
+  // Getauschter Anwurf: Sieger und Stand gehören weiter der richtigen Person
+  const sw = { ...g1, playerIds: [m.b, m.a], winnerId: m.b };
+  assert.deepEqual([tourState(t, [sw]).matches[0].winner, tourState(t, [sw]).matches[0].score], [m.b, [0, 1]]);
+});
+
+ok('Turnier: Wertung ohne Spiel und ihre Rücknahme', () => {
+  let t = TOUR('ko', 4, { config: { start: 40, in: 'single', out: 'double', legs: 3, sets: 1 } });
+  t = { ...t, walkovers: withWalkover(t, [], 'k0-0', 'p3') };
+  const m = tourState(t, []).matches[0];
+  assert.deepEqual([m.status, m.wo, m.winner, m.score], ['done', true, 'p3', [0, 3]]);
+  assert.deepEqual(withWalkover(t, [], 'k0-0', null), []);
+  t = { ...t, walkovers: withWalkover(t, [], 'k0-1', 'p1') };
+  const fin = tourState(t, []).next;
+  assert.equal(fin.key, 'k1-0');
+  // Finale läuft: Die Wertung des Halbfinales lässt sich nicht mehr zurücknehmen
+  const g = { ...played(t, fin, fin.a), darts: D('20'), status: 'active', finishedAt: null };
+  assert.equal(withWalkover(t, [g], 'k0-0', null), null);
+});
+
+ok('Turnier: Prüfung beim Laden, Sicherung mit und ohne Turniere, Auslosung', () => {
+  const t = TOUR('rr', 4, { walkovers: [['r0-0', 'p1']] });
+  assert.ok(validTour(t));
+  for (const bad of [{ format: 'x' }, { mode: 'nix' }, { playerIds: ['a', 'b'] }, { playerIds: ['a', 'a', 'b'] }, { config: { legs: 0, sets: 1 } }, { walkovers: [['<b>', 'p1']] }, { id: '<i>' }, { name: 5 }]) assert.equal(validTour({ ...t, ...bad }), false, JSON.stringify(bad));
+  const g = { ...played(t, { key: 'r0-0', a: 'p0', b: 'p1' }, 'p0'), createdAt: 1 };
+  assert.ok(validGame(g)); assert.equal(validGame({ ...g, tmatch: '"x' }), false);
+  const base = { players: [], games: [] };
+  assert.deepEqual(sanitize(base).tours, []);
+  const s = sanitize({ ...base, tours: [t, { ...t, id: 'u', format: '?' }, tombstone('w', 3)] });
+  assert.equal(s.tours.length, 2); assert.equal(s.skipped, 1);
+  const l = Array.from({ length: 16 }, (_, i) => i);
+  assert.deepEqual([...shuffle(l)].sort((a, b) => a - b), l); assert.deepEqual(l[0], 0);
+});
+
+ok('Turnier: jedes Spiel geht zu zweit, zwei Bots spielen es über step zu Ende', () => {
+  for (const [mode, ui] of Object.entries(UI_MODES)) {
+    assert.ok((RULES[mode].minPlayers || 1) <= 2 && (RULES[mode].maxPlayers || 2) >= 2, mode);
+    let cfg = { ...ui.config(uiDefaults()), legs: 1, sets: 1 };
+    cfg = prepareConfig(mode, ui.prepare ? ui.prepare(cfg, 2) : cfg, 2, 7);
+    const g = { id: 'b', mode, config: cfg, playerIds: ['p0', 'p1'], darts: [], status: 'active' }, st = replay(g);
+    while (!st.finished && g.darts.length < 20000) {
+      const e = botEntry(st, 50, { canStop: canStop(st) });
+      const d = e.stop ? { s: 0, m: 0, stop: true } : e;
+      g.darts.push(d); step(st, d);
+    }
+    assert.ok(st.finished, mode);
+    assert.equal(replay(g).winner, st.winner, mode);
+  }
+});
+
+ok('Direktvergleich: Bilanz, Legs, Serie, größere Runden, Teams, ausgenommene Spiele', () => {
+  const X = { start: 40, in: 'single', out: 'double' };
+  const G = (ids, darts, at, o = {}) => ({ ...done(game('x01', { ...X, ...(o.cfg || {}) }, ids.length, darts)), id: 'd' + at, playerIds: ids, finishedAt: at, ...o });
+  const list = [
+    G(['a', 'b'], 'D20', 3), G(['b', 'a'], '- - -  D20', 4), G(['a', 'b'], '- - -  D20', 1),
+    G(['a', 'b'], 'D20', 5, { excluded: true }), G(['a', 'c'], 'D20', 6),
+    G(['a', 'b', 'c'], '- - -  - - -  D20', 7),
+    G(['a', 'c', 'b', 'd'], '- - -  D20', 8, { cfg: { team: [0, 1, 0, 1] } }), // a und b im selben Team
+  ];
+  const duel = duelGames(list, 'a', 'b');
+  assert.deepEqual(duel.map((g) => g.finishedAt), [1, 3, 4]);
+  const r = duelRecord(duel, 'a', 'b');
+  assert.deepEqual([r.n, r.a, r.b, r.x, r.legs, r.form, r.streak], [3, 2, 1, 0, { a: 2, b: 1 }, ['b', 'a', 'a'], { who: 'a', n: 2 }]);
+  const big = duelGames(list, 'a', 'b', true);
+  assert.deepEqual(big.map((g) => g.finishedAt), [1, 3, 4, 7]);
+  assert.deepEqual([duelRecord(big, 'a', 'b').x, duelRecord(big, 'a', 'b').streak], [1, null]);
+  const s = duelSeries(duel, 'x01', 'a', 'b');
+  assert.deepEqual(s.map((e) => [e.a, e.b, e.won]), [[0, 120, 'b'], [120, 0, 'a']]);
+  assert.deepEqual(topPair(list, ['a', 'b', 'c']), ['a', 'b']); assert.deepEqual(topPair([], ['x', 'y', 'z']), ['x', 'y']);
+});
+
+// ---------- 0.18.0: Handicap, Rekorde, Erfolge ----------
+const { HANDICAP, clampHandicap, handicapList, rotateHandicap, validHandicap } = await import('../js/handicap.js');
+const { awards, records, newsFor, newAwards, AWARDS, gameFacts, MODE_COUNT } = await import('../js/awards.js');
+const { ownStart } = await import('../js/stats.js');
+const X = (start, o = {}) => ({ start, in: 'single', out: 'double', ...o });
+const fin = (g, at, o = {}) => ({ id: 'f' + at, ...g, status: 'finished', finishedAt: at, updatedAt: at, winnerId: null, ...o });
+
+ok('Bot: Fives endet auch bei Rest 1, der erste Dart lässt Platz für die beiden anderen', () => {
+  for (let i = 0; i < 40; i++) {
+    const g = { mode: 'fives', config: { goal: 51, over: 'bust', dt: 'full', legs: 1, sets: 1, rv: 2, handicap: [41, 41] }, playerIds: ['a', 'b'], darts: [] }, st = replay(g);
+    st.leg.score = [50, 50];
+    let k = 0;
+    while (!st.finished && k++ < 5000) step(st, botEntry(st, 50, { canStop: false }));
+    assert.ok(st.finished);
+  }
+});
+
+ok('Handicap X01: eigener Startwert je Seite und Leg, Statistik je eigenem Startwert, Filter', () => {
+  const g = fin(game('x01', X(501, { legs: 2, handicap: [101, 501] }), 2, 'T17 BULL  T20 T20 T20  T20 1 D20'), 5);
+  let st = replay({ ...g, darts: [] });
+  assert.deepEqual(st.leg.rem, [101, 501]);
+  st = replay(g);
+  assert.equal(st.legResults[0].winner, 0); assert.deepEqual(st.legResults[0].scores, [0, 501]);
+  assert.deepEqual(st.leg.rem, [0, 321]); assert.equal(st.winner, 0);
+  assert.equal(ownStart(g, 'p0'), 101); assert.equal(ownStart(g, 'p1'), 501); assert.equal(ownStart(g, null), 501);
+  assert.deepEqual(Object.keys(playerStats('p0', [g]).x01.byStart), ['101']);
+  assert.equal(filterGames([g], { mode: '101' }, 9, 'p0').length, 1); assert.equal(filterGames([g], { mode: '101' }, 9, 'p1').length, 0); assert.equal(filterGames([g], { mode: '501' }, 9).length, 1);
+  // Bust fällt auf den eigenen Rest zurück
+  assert.deepEqual(replay(game('x01', X(501, { handicap: [101, 501] }), 2, 'T20 T20')).leg.rem, [101, 501]);
+  // Team: Wert je Seite
+  const t = { mode: 'x01', config: { ...X(501), legs: 1, sets: 1, team: [0, 1, 0, 1], handicap: [301, 501] }, playerIds: ['a', 'b', 'c', 'd'], darts: [] };
+  assert.deepEqual(replay(t).leg.rem, [301, 501]); assert.equal(ownStart(t, 'c'), 301); assert.equal(ownStart(t, 'd'), 501);
+});
+
+ok('Handicap: Leben, Vorsprung und Marks in jedem Spiel, das es anbietet', () => {
+  for (const [mode, spec] of Object.entries(HANDICAP)) {
+    const ui = UI_MODES[mode], cfg0 = ui.config(uiDefaults()), sp = spec(cfg0), v = [sp.min, sp.max];
+    const cfg = prepareConfig(mode, { ...(ui.prepare ? ui.prepare(cfg0, 2) : cfg0), legs: 2, sets: 1, handicap: v }, 2, 3);
+    const g = { id: 'h', mode, config: cfg, playerIds: ['a', 'b'], darts: [], status: 'active', createdAt: 1, updatedAt: 1 }, st = replay(g);
+    if (sp.kind === 'marks') assert.deepEqual(st.leg.marks.map((m) => Object.values(m).reduce((x, y) => x + y, 0)), v, mode);
+    else if (sp.kind === 'bricks') assert.deepEqual(st.leg.bricks, v); else assert.deepEqual([st.rule.score(st.leg, 0), st.rule.score(st.leg, 1)], sp.kind === 'lives' && mode === 'ninelives' ? [0, 0] : v, mode);
+    if (sp.kind === 'lives') assert.deepEqual(st.leg.lives, v, mode);
+    assert.ok(validGame(g), mode); assert.ok(!validGame({ ...g, config: { ...cfg, handicap: [1] } })); assert.ok(!validGame({ ...g, config: { ...cfg, handicap: [1, 'x'] } }));
+    assert.ok(!validGame({ ...g, config: { ...cfg, handicap: [1e9, 1] } }));
+    // Zwei Bots spielen es zu Ende, Anzeige und Statistik laufen
+    while (!st.finished && g.darts.length < 20000) { const e = botEntry(st, 60, { canStop: canStop(st) }), d = e.stop ? { s: 0, m: 0, stop: true } : e; g.darts.push(d); step(st, d); }
+    assert.ok(st.finished, mode);
+    playerStats('a', [fin(g, 3)]); ui.homeScore(st, 0);
+  }
+  assert.ok(!HANDICAP.blindkiller); assert.ok(!validHandicap([1, 2], 'golf', 2));
+});
+
+ok('Handicap: Marks der Reihe nach, höchstens zwei je Feld, auch mit ausgelosten Zahlen', () => {
+  const m = (h, c = {}) => replay(game('cricket', { variant: 'standard', handicap: [h, 0], ...c }, 2, '')).leg.marks;
+  assert.deepEqual(m(3)[0], { 20: 1, 19: 1, 18: 1, 17: 0, 16: 0, 15: 0, B: 0 });
+  assert.deepEqual(m(9)[0], { 20: 2, 19: 2, 18: 1, 17: 1, 16: 1, 15: 1, B: 1 });
+  assert.deepEqual(Object.values(m(14)[0]), Array(7).fill(2)); assert.ok(Object.values(m(9)[1]).every((v) => v === 0));
+  assert.equal(m(1, { random: true, numbers: [12, 7, 5, 3, 2, 1] })[0][12], 1);
+});
+
+ok('Handicap: Vorsprung zählt nicht in Bestwerten, High / Low gibt Leben nur bis zum eigenen Start zurück', () => {
+  const cu = fin(game('countup', { handicap: [200, 0] }, 2, Array(8).fill('20 20 20  1 1 1').join('  ')), 1);
+  assert.equal(replay(cu).legResults[0].scores[0], 680); assert.equal(playerStats('p0', [cu]).countup.bestScore, 480); assert.equal(playerStats('p0', [cu]).countup.history[0].value, 480);
+  const fb = (h) => fin(game('football', { goals: 5, kick: 'bull', handicap: h }, 2, h[0] ? 'BULL D1 -' : 'BULL D1 D1  - - -  D1 D1 D1'), 1);
+  assert.equal(playerStats('p0', [fb([4, 0])]).football.bestLeg, null); assert.equal(playerStats('p0', [fb([0, 4])]).football.bestLeg, 6);
+  const nl = (h) => fin(game('ninelives', { lives: 1, handicap: h }, 2, '1 - -  - - -'), 1);
+  assert.equal(playerStats('p0', [nl([1, 1])]).ninelives.bestLeg, 3); assert.equal(playerStats('p0', [nl([2, 1])]).ninelives.bestLeg, null);
+  // Vorlage 20 mit zwei Darts, 21 ist genau eins mehr: Leben zurück, aber nicht über den Startwert
+  const hl = replay(game('highlow', { dir: 'high', lives: 3, plusOne: true, handicap: [3, 5] }, 2, '20 -  20 1 -  20 2 -'));
+  assert.deepEqual(hl.leg.lives, [3, 5]);
+});
+
+ok('Handicap: Grenzen, Liste, Revanche, Prüfung im Turnier', () => {
+  const sp = HANDICAP.x01({ start: 501 });
+  assert.equal(clampHandicap(sp, undefined), 501); assert.equal(clampHandicap(sp, '301'), 501); assert.equal(clampHandicap(sp, 51), 101); assert.equal(clampHandicap(sp, 301), 301);
+  assert.equal(handicapList(sp, [501, 501]), null); assert.deepEqual(handicapList(sp, [301, 501]), [301, 501]);
+  assert.deepEqual(rotateHandicap([1, 2, 3]), [2, 3, 1]);
+  assert.ok(validTour(TOUR('rr', 3, { handicap: [101, 40, 40] }))); assert.ok(!validTour(TOUR('rr', 3, { handicap: [101, 40] })));
+});
+
+ok('Rekorde: Bestwert je Einstellung, erster Wert ist keine Meldung, Rücknahme und Ausnahme wirken', () => {
+  const a = fin(game('x01', X(101), 2, 'T17 BULL'), 1), b = fin(game('x01', X(141), 2, 'T20 T19 D12'), 2);
+  assert.deepEqual(newsFor('p0', a, [a]).records, []);
+  const n = newsFor('p0', b, [a, b]).records.map((r) => [r.kind, r.value, r.prev]);
+  assert.deepEqual(n, [['high', 141, 101], ['out', 141, 101]]);
+  assert.equal([...records('p0', [a, b]).values()].filter((r) => r.kind === 'leg').length, 2);
+  assert.equal(records('p0', [a, { ...b, excluded: true }]).get('x01|high|').value, 101);
+  assert.equal(gameFacts({ ...b, status: 'active' }, 'p0'), null); assert.equal(gameFacts(b, 'p1'), null); // p1 hat nicht geworfen
+  // Weniger ist besser, Gleichstand ist kein Rekord
+  const at = (txt, t) => fin(game('atc', { ...UI_MODES.atc.config(uiDefaults()), bull: false }, 1, txt), t), seq = Array.from({ length: 20 }, (_, i) => i + 1).join(' ');
+  const l1 = at('- ' + seq, 1), l2 = at(seq, 2), l3 = at(seq, 3);
+  assert.deepEqual(newsFor('p0', l2, [l1, l2]).records.map((r) => [r.kind, r.value, r.prev]), [['leg', 20, 21]]);
+  assert.deepEqual(newsFor('p0', l3, [l1, l2, l3]).records, []);
+  assert.equal([...records('p0', [l1, l2, l3]).values()][0].at, 2);
+  // Ausgeloste Zahlen sind keine eigene Einstellung
+  const c = (numbers, t) => fin(game('cricket', { variant: 'standard', random: true, numbers }, 2, `${numbers.map((x) => 'T' + x).join(' ')} BULL 25`.replace(/((?:\S+ ){3})(?=\S)/g, '$1 - - - ')), t);
+  assert.equal(records('p0', [c([9, 8, 7, 6, 5, 4], 1), c([19, 18, 17, 16, 15, 14], 2)]).size, 1);
+});
+
+ok('Rekorde: jeder Modus liefert nach einem Bot-Spiel höchstens die vorgesehenen Größen', () => {
+  for (const [mode, ui] of Object.entries(UI_MODES)) {
+    let cfg = { ...ui.config(uiDefaults()), legs: 1, sets: 1 };
+    cfg = prepareConfig(mode, ui.prepare ? ui.prepare(cfg, 2) : cfg, 2, 11);
+    const g = { id: mode, mode, config: cfg, playerIds: ['p0', 'p1'], darts: [], status: 'active' }, st = replay(g);
+    while (!st.finished && g.darts.length < 20000) { const e = botEntry(st, 70, { canStop: canStop(st) }), d = e.stop ? { s: 0, m: 0, stop: true } : e; g.darts.push(d); step(st, d); }
+    const f = ['p0', 'p1'].map((id) => gameFacts(fin(g, 4), id)).filter(Boolean);
+    assert.ok(f.length, mode);
+    for (const x of f) { assert.ok(x.records.length <= (mode === 'x01' ? 4 : 1), mode); for (const r of x.records) assert.ok(r.value > 0 && r.label && !/undefined|NaN/.test(r.label), mode); }
+  }
+});
+
+ok('Erfolge: Zähler, Zeitpunkt, Serie, Team, Bot, Turnier', () => {
+  const get = (l, id = 'p0', t = []) => Object.fromEntries(awards(id, l, t).map((w) => [w.id, w]));
+  const max = fin(game('x01', X(321), 2, 'T20 T20 T20  - - -  T17 BULL D20'), 7);
+  const r = get([max]);
+  for (const k of ['ton', 't140', 'max', 'out100', 'win1']) assert.equal(r[k].at, 7, k);
+  for (const k of ['max10', 'avg50', 'out150', 'bull', 'leg30', 'win25', 'bot50', 'team', 'tour']) assert.equal(r[k].at, null, k);
+  assert.equal(r.max10.value, 1); assert.ok(get([fin(game('x01', X(110), 2, 'T20 BULL'), 1)]).bull.at);
+  const nine = fin(game('x01', X(501), 2, 'T20 T20 T20 - - - T20 T20 T20 - - - T20 T19 D12'), 3);
+  assert.equal(get([nine]).leg15.at, 3); assert.equal(get([nine]).leg15.value, 9); assert.equal(get([nine]).avg70.at, 3);
+  // 501 zählt mit dem eigenen Startwert: wer mit 101 beginnt, spielt kein 501
+  assert.equal(get([fin(game('x01', X(501, { handicap: [101, 501] }), 2, 'T17 BULL'), 1)]).leg30.at, null);
+  // Serie: Niederlage setzt zurück, Solo zählt nicht
+  const w = (t) => fin(game('x01', X(40), 2, 'D20'), t), l = (t) => fin(game('x01', X(40), 2, '- - - D20'), t), solo = (t) => fin(game('x01', X(40), 1, 'D20'), t);
+  assert.equal(get([w(1), w(2), l(3), w(4), w(5), solo(6), w(7), w(8)]).streak5.value, 4);
+  assert.equal(get([w(9), w(1), w(2), l(3), w(4), w(5), solo(6), w(7), w(8)]).streak5.at, 9);
+  const bot = fin(game('x01', X(40, { botLevels: [null, 60] }), 2, 'D20'), 1);
+  assert.equal(get([bot]).bot50.at, 1); assert.equal(get([bot]).bot80.value, 60);
+  const team = fin({ ...game('x01', X(40, { team: [0, 1, 0, 1] }), 4, '- - -  - - -  D20') }, 1);
+  assert.equal(get([team], 'p2').team.at, 1); assert.equal(get([team], 'p0').team.at, 1); assert.equal(get([team], 'p1').win1.at, null);
+  const t = TOUR('rr', 3), { games } = runTour(t, lower);
+  assert.ok(get(games, 'p0', [t]).tour.at); assert.equal(get(games, 'p1', [t]).tour.at, null);
+  const last = games.at(-1);
+  const open = { ...t }, wo = withWalkover(t, games.slice(0, -1), last.tmatch, 'p0');
+  if ([last.playerIds[0], last.playerIds[1]].includes('p0')) assert.ok(newAwards('p0', games.slice(0, -1), [{ ...t, walkovers: wo }], games.slice(0, -1), [open]).some((x) => x.id === 'tour'));
+  assert.equal(new Set(AWARDS.map((x) => x.id)).size, AWARDS.length); assert.equal(MODE_COUNT, Object.keys(RULES).length);
+});
+
+// ---------- 0.19.0: Checkout-Trainer, Training ----------
+ok('Checkout-Trainer: Stufen enthalten genau die mit drei Darts checkbaren Reste', () => {
+  assert.deepEqual([...BANDS.easy, ...BANDS.mid, ...BANDS.hard], Array.from({ length: 169 }, (_, i) => i + 2).filter((v) => solve(v, 3, 'double')));
+  assert.equal(bandOf(169), null); assert.equal(bandOf(1), null); assert.equal(bandOf(41), 'mid'); assert.equal(bandOf(501), null);
+});
+
+const CT = (o = {}) => ({ count: 2, level: 'mid', hint: true, targets: [68, 41, 50, 60], ...o });
+ok('Checkout-Trainer: Check, Bust, drei Darts, Ende, Statistik', () => {
+  let st = replay(game('cotrain', CT(), 1, 'T20 D4'));
+  assert.equal(st.leg.score[0], 1); assert.equal(st.leg.target[0], 41); assert.equal(st.turn.darts.length, 0); assert.equal(st.dartEvent.type, 'check');
+  st = replay(game('cotrain', CT(), 1, 'T20 9')); // 68 − 60 − 9 überworfen
+  assert.equal(st.turns[0].bust, true); assert.equal(st.leg.target[0], 41); assert.equal(st.leg.rem[0], 41); assert.equal(st.dartEvent.type, 'fail'); assert.equal(st.dartEvent.info.next, 41);
+  st = replay(game('cotrain', CT(), 1, 'T20 4 4')); assert.equal(st.turns[0].bust, true); // 0 ohne Doppel
+  const g = game('cotrain', CT(), 1, 'T20 D4  9 - -'); st = replay(g);
+  assert.equal(st.finished, true); assert.deepEqual(st.legResults[0].scores, [1]); assert.equal(st.dartEvent, null); // letzte Aufgabe: kein „Ziel 50“
+  assert.equal(matchLine(st, 0).rate, 0.5);
+  const s = playerStats('p0', [done(g)]).cotrain;
+  assert.equal(s.rate, 0.5); assert.equal(s.dartsPerCheck, 2); assert.deepEqual(s.rests, { 41: { tries: 1, hits: 0 }, 68: { tries: 1, hits: 1 } });
+  assert.deepEqual(s.bands.mid, { tries: 2, hits: 1 }); assert.equal(s.bestScore, 1); assert.equal(s.history[0].value, 50);
+});
+
+ok('Checkout-Trainer: gleiche Reste für alle, Stechen zählt nicht zum Bestwert, Team wertet je Werfer', () => {
+  const g = game('cotrain', CT({ count: 1 }), 2, 'T20 D4  T20 D4  9 - -  9 D16'); // erst 1:1, dann im Stechen 41
+  const st = replay(g);
+  assert.equal(st.winner, 1); assert.deepEqual(st.legResults[0].scores, [1, 1]); assert.equal(st.darts.at(-1).tb, true);
+  assert.equal(playerStats('p1', [done(g)]).cotrain.bestScore, 1); assert.equal(playerStats('p1', [done(g)]).cotrain.checks, 2);
+  // Team: A1 68, B1 68, A2 41, B2 41. Jeder hat eine eigene Aufgabe
+  const t = game('cotrain', CT({ team: [0, 1, 0, 1] }), 4, 'T20 D4  - - -  - - -  9 - -');
+  const A1 = playerStats('p0', [done(t)]).cotrain, A2 = playerStats('p2', [done(t)]).cotrain;
+  assert.equal(A1.rate, 1); assert.equal(A2.rate, 0); assert.equal(A1.bestScore, null); assert.equal(replay(t).winner, 0);
+});
+
+ok('Checkout-Trainer: Auslosung in der Stufe, ohne Doppelte, Problemzahlen etwa zur Hälfte, je Leg neu', () => {
+  const weak = [44, 47, 53, 59, 61, 67, 71, 83, 88, 97];
+  let hot = 0;
+  for (let i = 0; i < 400; i++) {
+    const c = prepareConfig('cotrain', { count: 10, level: 'mid', weak }, 1, i);
+    assert.equal(new Set(c.targets).size, 20); assert.ok(c.targets.slice(0, 13).every((v) => BANDS.mid.includes(v))); assert.ok(validConfig(c));
+    assert.ok(c.targets.slice(13).every((v) => BANDS.easy.includes(v))); // ab der vierten Stechrunde leicht
+    hot += c.targets.slice(0, 10).filter((v) => weak.includes(v)).length;
+  }
+  assert.ok(hot / 4000 > 0.45 && hot / 4000 < 0.65, String(hot / 4000));
+  const all = prepareConfig('cotrain', { count: 20, level: 'easy', weak: [] }, 1, 5); assert.equal(new Set(all.targets).size, 30);
+  const mix = Array.from({ length: 50 }, (_, i) => prepareConfig('cotrain', { count: 20, level: 'mix', weak: [] }, 1, i).targets.slice(0, 20)).flat();
+  for (const b of ['easy', 'mid', 'hard']) assert.ok(Math.abs(mix.filter((v) => bandOf(v) === b).length / mix.length - 1 / 3) < 0.06, b);
+  const g = game('cotrain', { ...prepareConfig('cotrain', { count: 1, level: 'mid', weak: [] }, 1, 3), legs: 2 }, 1, '- - -'), st = replay(g);
+  assert.notDeepEqual(st.cfg.targets, g.config.targets); assert.equal(st.leg.target[0], st.cfg.targets[0]);
+  // Ein sehr langes Stechen läuft über die Liste hinaus weiter
+  const long = replay(game('cotrain', CT({ count: 1 }), 2, miss(3 * 2 * 9))); assert.equal(long.finished, false); assert.ok(long.leg.target[0] > 0);
+});
+
+ok('Problemzahlen: X01 mit Double Out zählt mit, je Stufe, letzte zehn Versuche', () => {
+  const x = (start, txt, t, o = {}) => fin(game('x01', X(start, o), 1, txt), t);
+  // Rest 40: viermal daneben, Rest 32: viermal gecheckt
+  const l = [1, 2, 3, 4].flatMap((t) => [x(40, '- - - D20', t), x(32, 'D16', t)]);
+  assert.deepEqual(samples(l[0], 'p0').rests, [[40, 0], [40, 1]]); assert.deepEqual(samples(l[0], 'p0').doubles, [0, 0, 0, 1]);
+  assert.deepEqual(weakRests('p0', l).map((w) => [w.rest, w.tries, w.hits, w.band]), [[40, 8, 4, 'easy']]);
+  // Später zehnmal in Folge geschafft: verschwindet
+  assert.deepEqual(weakRests('p0', [...l, ...Array.from({ length: 10 }, (_, i) => x(40, 'D20', 10 + i))]), []);
+  assert.deepEqual(weakRests('p0', l.map((g) => ({ ...g, excluded: true }))), []);
+  assert.deepEqual(samples(x(40, '- - - 20 20', 1, { out: 'single' }), 'p0').rests, []);
+  // Double In: ohne Einstieg kein Versuch, nach dem Einstieg schon
+  assert.deepEqual(samples(x(101, '- - -  D20 1 -  - - -  D10 D20', 1, { in: 'double' }), 'p0').rests, [[101, 0], [60, 0], [60, 1]]);
+  // Zu zweit: reihum, jeder kommt vor
+  const two = [1, 2, 3].flatMap((t) => [fin(game('x01', X(40), 2, '- - -  D20'), t), fin(game('x01', X(36), 2, 'D18'), t), fin(game('x01', X(38), 2, '- - -  - - -  D19'), t), fin(game('x01', X(34), 2, '- - -  D17'), t)]);
+  assert.ok(weakFor(['p0', 'p1'], two, 'easy').includes(40)); assert.ok(weakFor(['p0', 'p1'], two, 'easy').includes(38)); assert.deepEqual(weakFor(['p0'], two, 'hard'), []);
+});
+
+ok('Training: Bereiche messen das Richtige, Vergleich nur bei klarem Unterschied', () => {
+  const cu = (v, t) => fin(game('countup', {}, 1, `${v} ${v} ${v} `.repeat(8)), t);
+  const weak = [1, 2, 3, 4].map((t) => cu(5, t)), strong = [5, 6, 7, 8, 9, 10, 11, 12].map((t) => cu(20, t));
+  assert.equal(progress('scoring', 'p0', [weak[0]]).value, null); // 8 von 15 Runden
+  const p = progress('scoring', 'p0', [...weak, ...strong]); // 96 Runden: letzte 48 gegen 48 davor
+  assert.equal(p.value, 60); assert.equal(p.prev, (32 * 15 + 16 * 60) / 48); assert.equal(p.used, 48); assert.equal(p.usedPrev, 48); assert.equal(p.trend, 1); assert.equal(p.points.length, 12);
+  assert.equal(progress('scoring', 'p0', [...Array.from({ length: 12 }, (_, i) => cu(20, i + 1))]).trend, 0);
+  assert.equal(progress('scoring', 'p0', [...Array.from({ length: 8 }, (_, i) => cu(20, i + 1)), ...Array.from({ length: 8 }, (_, i) => cu(5, i + 20))]).trend, -1);
+  // X01: nur die ersten drei Aufnahmen über Rest 170
+  assert.deepEqual(samples(fin(game('x01', X(301), 1, 'T20 T20 20  T19 D20 -  D2 D10 -'), 1), 'p0').scoring, [140]);
+  assert.deepEqual(samples(fin(game('bobs', { bull: true, hard: false }, 1, 'D1 - - ' + miss(60)), 1), 'p0').doubles.length, 60); // Bull zählt nicht
+  assert.equal(samples(fin(game('atc', { zone: 'double', bull: false }, 1, miss(3)), 1), 'p0').aim.length, 0);
+  assert.equal(samples({ ...cu(5, 1), status: 'active' }, 'p0'), null); assert.equal(samples(cu(5, 1), 'p9'), null);
+});
+
+ok('Training: Bot-Stärke je Bereich steigt und passt zur Tabelle', () => {
+  for (const a of Object.keys(AREAS)) {
+    assert.equal(LEVELS[a].length, LEVEL_STEPS.length); for (let i = 1; i < LEVELS[a].length; i++) assert.ok(LEVELS[a][i] > LEVELS[a][i - 1], a);
+    assert.equal(levelOf(a, 0), 1); assert.equal(levelOf(a, LEVELS[a][5]), 50); assert.equal(levelOf(a, 999), 100);
+  }
+});
+
+ok('Training: Wochenplan ab Montag, stabil in der Woche, schwächster Bereich zweimal', () => {
+  const mon = new Date(2026, 11, 21).getTime(), DAY = 864e5;
+  assert.equal(weekStart(new Date(2026, 11, 21, 0, 0).getTime()), mon); assert.equal(weekStart(new Date(2026, 11, 27, 23, 59).getTime()), mon); assert.equal(weekStart(new Date(2026, 11, 28).getTime()), mon + 7 * DAY);
+  assert.equal(new Date(weekStart(new Date(2026, 2, 31).getTime())).getHours(), 0); // Woche nach der Zeitumstellung
+  const now = mon + 3 * DAY, empty = weekPlan('p0', [], now);
+  assert.deepEqual([empty.goal, empty.done, empty.items.length], [4, 0, 4]); assert.ok(empty.items.every((x) => x.level == null));
+  const bobs = (txt, t) => fin(game('bobs', { bull: false, hard: false }, 1, txt), t), cu = (t) => fin(game('countup', {}, 1, '20 '.repeat(24)), t);
+  const old = [bobs(miss(60), mon - DAY), cu(mon - DAY), cu(mon - 2 * DAY)];
+  const p = weekPlan('p0', old, now);
+  assert.equal(p.items[0].area, 'doubles'); assert.equal(p.items[0].goal, 2); assert.equal(p.items[1].area, 'scoring'); assert.equal(p.goal, 5);
+  const p2 = weekPlan('p0', [...old, bobs(miss(60), mon), bobs(Array.from({ length: 20 }, (_, i) => `D${i + 1} - -`).join(' '), mon + DAY), bobs(miss(60), mon + DAY), cu(mon + DAY)], now);
+  assert.deepEqual(p2.items.map((x) => x.area), p.items.map((x) => x.area)); assert.equal(p2.items[0].done, 2); assert.equal(p2.done, 3);
+  assert.equal(weekPlan('p0', [...old, { ...cu(mon + DAY), excluded: true }], now).done, 0);
+  // Jede Übung, die der Plan vorschlagen kann, ist eine gültige Einstellung und zählt als erledigt
+  for (const [a, x] of Object.entries(AREAS)) for (const v of [null, 0, 0.2, 0.5]) {
+    const d = x.drill(v), u = UI_MODES[d.mode], keys = u.opts.map(([k]) => k);
+    assert.ok(x.modes.includes(d.mode), a);
+    for (const [k, w] of Object.entries(d.opts)) assert.ok(keys.includes(k) && u.opts.find((o) => o[0] === k)[2].some(([y]) => y === w), `${a} ${k}`);
+  }
+});
+
+// ---------- 0.19.1: Funde aus dem großen Testdurchlauf (Regelversion 3, ältere Spiele rechnen wie bisher) ----------
+ok('Tic-Tac-Toe: Der Dart, der das Raster füllt, beendet das Leg (rv 3)', () => {
+  // Raster 1 2 3 / 4 Bull 5 / 6 7 8. Seite 1: 1 3 4 7 8, Seite 2: 2 Bull 5 6, keine Reihe
+  const cfg = (rv) => ({ need: 1, cells: 'nums', full: 'draw', grid: [1, 2, 3, 4, 25, 5, 6, 7, 8], legs: 1, sets: 1, rv });
+  const txt = '1 3 4  2 25 5  7 8 -  6';
+  const neu = replay(game('ttt', cfg(3), 2, txt)), alt = replay(game('ttt', cfg(2), 2, txt));
+  assert.equal(neu.legResults.length, 1); assert.equal(neu.legResults[0].winner, null); assert.equal(neu.lastEvent.draw, true);
+  assert.equal(alt.legResults.length, 0); assert.equal(alt.turn.darts.length, 1);
+  assert.equal(replay(game('ttt', cfg(2), 2, txt + ' - -')).legResults.length, 1);
+});
+
+ok('Gotcha: Double Out mit Rest 1 ist ein Bust (rv 3), mit „Rest zurück“ und ohne Doppel nicht', () => {
+  const g = (o, txt) => replay(game('gotcha', { goal: 201, over: 'bust', out: 'double', rv: 3, handicap: [180, 0], ...o }, 2, txt));
+  const st = g({}, '10 10'); assert.equal(st.leg.score[0], 180); assert.equal(st.turns[0].bust, true); assert.equal(st.current, 1);
+  assert.equal(g({ rv: 2 }, '10 10').leg.score[0], 200); assert.equal(g({ out: 'any' }, '10 10').leg.score[0], 200); assert.equal(g({ over: 'back' }, '10 10').leg.score[0], 200);
+  assert.equal(g({}, '1 D10').winner, 0);
+});
+
+ok('Mickey Mouse der Reihe nach mit Punkten: Zugemachte Felder punkten weiter (rv 3)', () => {
+  const g = (rv, txt) => replay(game('mickey', { dt: false, ordered: true, points: true, rv }, 2, txt));
+  assert.deepEqual(g(3, 'T20 T20 20').leg.score, [80, 0]); assert.deepEqual(g(2, 'T20 T20 20').leg.score, [0, 0]);
+  assert.deepEqual(g(3, 'T18 - -').leg.score, [0, 0]); // späteres Feld zählt weiterhin nicht
+  // Seite 1 holt 40 Punkte Vorsprung, Seite 2 macht alles zu und liegt hinten: Auf Felder, die Seite 1 offen hat, punktet sie weiter
+  const all = 'T20 T19 T18  - - -  T17 T16 T15  - - -  T14 T13 T12  - - -  BULL 25 -';
+  const st = g(3, '20 20 T20  ' + all + '  - - -  BULL'); assert.equal(st.finished, true); assert.equal(st.winner, 1); assert.deepEqual(st.leg.score, [40, 50]);
+  assert.equal(g(2, '20 20 T20  ' + all + '  - - -  BULL').finished, false);
+});
+
+ok('Checkout-Trainer: Ein langes Stechen bleibt bei leichten Resten (rv 3)', () => {
+  const c = prepareConfig('cotrain', { count: 10, level: 'hard', weak: [] }, 2, 9);
+  const st = replay(game('cotrain', { ...c, legs: 1, sets: 1 }, 2, '- - - '.repeat(2 * 27)));
+  assert.equal(st.finished, false); assert.ok(BANDS.easy.includes(st.leg.target[0])); assert.equal(st.leg.target[0], c.targets[13 + ((27 - 13) % 7)]);
+  const old = replay(game('cotrain', { ...c, rv: 2, legs: 1, sets: 1, seed: undefined }, 2, '- - - '.repeat(2 * 20))); assert.equal(old.leg.target[0], c.targets[0]);
+});
+
+ok('Snooker im Team: Nach dem Sieg auf dem wieder aufgesetzten Schwarz wirft im nächsten Leg der Partner (rv 3)', () => {
+  const pot = (a, b) => Array.from({ length: b - a + 1 }, (_, i) => `${a + i} 16`).join(' ');
+  // Team 1: zwölf Rote mit Gelb = 36. Team 2: drei Rote mit Gelb und alle Farben = 9 + 27 = 36. Schwarz entscheidet: Team 1, dann Leg 2
+  const txt = `${pot(1, 12)} -  ${pot(13, 15)} 16 17 18 19 20 25  25`;
+  const run = (rv) => replay(game('snooker', { variant: 'd501', call: false, legs: 2, sets: 1, team: [0, 1, 0, 1], rv }, 4, txt + '  -'));
+  for (const rv of [2, 3]) {
+    const st = run(rv); assert.equal(st.legResults[0].winner, 0); assert.deepEqual(st.legResults[0].scores, [43, 36]); assert.equal(st.current, 0);
+    assert.equal(st.turns.at(-2).who, 2); assert.equal(st.who, rv === 3 ? 0 : 2);
+  }
 });
 
 await Promise.all(pending);

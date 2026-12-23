@@ -51,7 +51,7 @@ export const halveKey = (t) => (t === 'D' || t === 'T' ? null : /^\d+$/.test(t) 
 export const halveit = {
   id: 'halveit',
   title: () => 'Halve-It',
-  subtitle: (cfg) => `${{ std: 'Standard', short: tr('Kurz'), random: tr('Zufall') }[cfg.set] || tr('Eigene Folge')} · ${trn(cfg.targets.length, '1 Runde', '{n} Runden')}${cfg.round === 'down' ? ' · ' + tr('abgerundet') : ''}`,
+  subtitle: (cfg) => `${{ std: tr('Standard'), short: tr('Kurz'), random: tr('Zufall') }[cfg.set] || tr('Eigene Folge')} · ${trn(cfg.targets.length, '1 Runde', '{n} Runden')}${cfg.round === 'down' ? ' · ' + tr('abgerundet') : ''}`,
   defaults: { set: 'std', round: 'up' },
   // Nur „Zufall" lost je Leg neu. Bermuda erbt draw und hat kein set, bekommt also nichts Neues.
   draw: (cfg, n, rnd) => (cfg.set === 'random' ? { targets: drawHalveTargets(rnd) } : {}),

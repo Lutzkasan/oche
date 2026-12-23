@@ -62,7 +62,7 @@ small { color: var(--muted); font-weight: 400; }
 .chip.add::before { display: none; }
 
 .list { display: grid; gap: 8px; }
-.row { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: .3rem 1rem; text-align: left; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; width: 100%; }
+.row { display: grid; grid-template-columns: fit-content(58%) 1fr auto; align-items: center; gap: .3rem 1rem; text-align: left; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; width: 100%; }
 .row .r-main { font: 800 1.35rem var(--display); grid-column: 1; }
 .row .r-main small { font: 600 .9rem var(--body); margin-left: .4rem; }
 .row .r-sub { grid-column: 2; color: var(--muted); }
@@ -121,6 +121,8 @@ small { color: var(--muted); font-weight: 400; }
 .pcard.active::before { opacity: 1; }
 .p-head { display: flex; justify-content: space-between; align-items: baseline; gap: .5rem; }
 .p-name { font: 800 1.5rem var(--display); text-transform: uppercase; letter-spacing: .02em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Teams: zwei Zeilen, sonst fehlt bei gekürzten Namen die Markierung, wer von beiden wirft */
+.p-name.team { white-space: normal; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-height: 1.12; }
 .p-ls { font: 800 1.15rem var(--display); color: var(--gold); white-space: nowrap; }
 .p-rem { font: 800 clamp(3.4rem, 9.5vw, 8rem) var(--display); line-height: .9; font-variant-numeric: tabular-nums; letter-spacing: -.01em; }
 .pgrid.n1 .p-rem, .pgrid.n2 .p-rem { font-size: clamp(3.4rem, min(11vw, 21vh), 11rem); }
@@ -253,7 +255,7 @@ small { color: var(--muted); font-weight: 400; }
 .lives i.on { background: var(--pc); border-color: var(--pc); }
 .badge { display: inline-block; background: var(--red); color: #fff; font: 800 1rem var(--display); letter-spacing: .08em; text-transform: uppercase; padding: .1em .6em; border-radius: 6px; }
 .pcard.out { opacity: .4; }
-.flash.msg { font-size: clamp(3rem, 9vw, 7rem); white-space: nowrap; text-transform: uppercase; }
+.flash.msg { font-size: clamp(3rem, 9vw, 7rem); width: max-content; max-width: 94vw; text-align: center; text-wrap: balance; line-height: 1; text-transform: uppercase; }
 
 /* ---------- 0.5.0: Modusmenü, Regeln, neue Spielbretter ---------- */
 .modegrid { display: grid; gap: 12px; }
@@ -397,7 +399,7 @@ button.dbl { font: inherit; color: inherit; text-align: left; width: 100%; }
 .dates input { background: var(--panel-2); color: var(--text); border: 0; border-radius: 9px; padding: .55em .7em; font: 600 1rem var(--body); color-scheme: dark; min-height: 44px; }
 
 /* Statistik: Spieleliste mit „Nicht werten" */
-.games-list .row { grid-template-columns: auto 1fr auto; }
+.games-list .row { grid-template-columns: fit-content(58%) 1fr auto; }
 .games-list .r-sub em { font-style: normal; margin-left: .4rem; }
 .games-list .r-actions { grid-column: 3; grid-row: 1 / span 2; }
 .row.excluded { border-style: dashed; }
@@ -424,6 +426,7 @@ button.dbl { font: inherit; color: inherit; text-align: left; width: 100%; }
 .pgrid.n1 .p-meta b, .pgrid.n2 .p-meta b { font-size: clamp(1.15rem, 4cqh, 2rem); }
 .pgrid.n1 .lives i, .pgrid.n2 .lives i { width: clamp(22px, 5cqh, 40px); height: clamp(22px, 5cqh, 40px); }
 .pgrid.n1 .p-name, .pgrid.n2 .p-name { font-size: clamp(1.5rem, 5cqh, 2.4rem); }
+.pgrid.n1 .p-name.team, .pgrid.n2 .p-name.team { font-size: 1.6rem; }
 .pgrid.n1 .slot, .pgrid.n2 .slot { height: clamp(46px, 9cqh, 72px); font-size: clamp(1.4rem, 4.5cqh, 2rem); }
 
 /* Breitbild: Tablet quer. Die Seiten nutzen die Breite in zwei Spalten statt einer schmalen Mitte. */
@@ -510,3 +513,123 @@ button.dbl { font: inherit; color: inherit; text-align: left; width: 100%; }
   border: 1px solid var(--pc); background: color-mix(in srgb, var(--pc) 14%, var(--panel-2)); }
 .bot-bar b { color: var(--pc); }
 .bot-bar small { margin-left: .4em; }
+
+/* ---------- Turnier (ab 0.17.0) ---------- */
+.tile.wide { grid-column: 1 / -1; min-height: 84px; }
+.field { background: var(--bg); border: 1px solid var(--line-2); color: var(--text); border-radius: 10px; padding: .8em 1em; font: inherit; min-width: 0; }
+.row .r-main .t-tag { color: var(--gold); }
+.tour-row .r-sub .boticon, .tour-table .boticon { margin-left: 0; }
+.tour-info { margin: 0; }
+.tour-info b { color: var(--text); }
+.tour-top { display: grid; gap: 18px; align-items: start; }
+.tour-top section:not(.card) { display: grid; gap: 10px; }
+.tour-top .sec { margin-top: 0; }
+.tour-top p { margin: 0; }
+.tour-next h3 { font-size: 2rem; text-transform: uppercase; overflow-wrap: anywhere; }
+.tour-win { border-top: 6px solid var(--pc); }
+.tour-win h2 { font-size: 2.8rem; line-height: 1; text-transform: uppercase; color: var(--pc); overflow-wrap: anywhere; }
+.tour-table th:nth-child(2), .tour-table td:nth-child(2) { text-align: left; width: 100%; white-space: normal; }
+.tour-table tr.first td { color: var(--gold); }
+.t-round h4, .b-col h4 { font: 800 1.15rem var(--display); margin: 0; }
+.t-rounds { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 14px; align-items: start; }
+.t-round { display: grid; gap: 8px; }
+.mcard { position: relative; display: grid; gap: 4px; width: 100%; text-align: left; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; }
+.mcard.open { border-color: var(--line-2); background: var(--panel-2); }
+.mcard.running { border-color: var(--gold); }
+.mcard.wait, .mcard.bye { opacity: .6; }
+.mcard small { color: var(--gold); font-weight: 600; font-size: .82rem; }
+.mc-p { display: flex; justify-content: space-between; align-items: center; gap: .6rem; min-height: 26px; }
+.mc-p i { font-style: normal; font-weight: 600; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mc-p i::before { content: ''; display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: var(--pc, var(--line-2)); margin-right: .45rem; }
+.mc-p b { font: 800 1.25rem var(--display); line-height: 1; }
+.mc-p.lost { color: var(--muted); }
+.mc-p.win b { color: var(--gold); }
+.bracket { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(170px, 1fr); gap: 18px; overflow-x: auto; padding-bottom: 6px; }
+.b-col { display: grid; grid-template-rows: auto 1fr; gap: 8px; }
+.b-ms { display: flex; flex-direction: column; justify-content: space-around; gap: 10px; }
+
+/* ---------- Direktvergleich (ab 0.17.0) ---------- */
+.d-score { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 16px; }
+.d-score span { font: 800 1.8rem var(--display); text-transform: uppercase; overflow-wrap: anywhere; text-align: right; }
+.d-score span:last-child { text-align: left; }
+.d-score b { font: 800 4rem var(--display); line-height: 1; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.d-bar { display: flex; gap: 2px; height: 10px; }
+.d-bar i { background: var(--pc); border-radius: 4px; }
+.d-bar i.x { background: var(--line-2); }
+.d-form { gap: 6px; }
+.f-row { display: grid; grid-template-columns: minmax(80px, 160px) repeat(12, minmax(0, 34px)); gap: 5px; align-items: center; }
+.f-row span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.f-row i { font-style: normal; height: 28px; border-radius: 6px; display: grid; place-items: center; background: var(--bg); color: #111; font-weight: 700; font-size: .85rem; }
+.f-row i.on { background: var(--pc); }
+.stable td.lab { font: 400 .9rem var(--body); color: var(--muted); }
+.duel-modes td.lab { white-space: normal; }
+.dchart .ser { fill: none; stroke: var(--pc); stroke-width: 2.5; stroke-linejoin: round; stroke-linecap: round; }
+.dchart .ser.b polyline, .dchart .ser.b line { stroke-dasharray: 7 6; }
+.dchart .ser .pt { fill: var(--pc); stroke: var(--panel); stroke-width: 2; }
+.dchart .key-line { display: inline-block; width: 28px; height: 10px; vertical-align: middle; }
+.dchart .readout { flex-wrap: wrap; }
+
+@media (orientation: landscape) and (min-width: 1000px) {
+  .home .tile { min-height: 92px; padding: 14px 18px; }
+  .home .tile.big { min-height: 150px; }
+  .home .tile.wide { min-height: 76px; }
+  .tour-top { grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr); }
+  .tour.ko .tour-top { grid-template-columns: 1fr; }
+}
+
+/* ---------- Handicap, Rekorde, Erfolge (ab 0.18.0) ---------- */
+.hc-rows { display: grid; gap: 8px; }
+.hc-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(220px, 280px); gap: 12px; align-items: center; }
+.hc-row > span { font-weight: 600; overflow-wrap: anywhere; }
+.hc-row .stepper b { font-size: 1.15rem; }
+.hc-row .stepper b.set { color: var(--gold); }
+.ov-card.match { max-height: 94dvh; overflow-y: auto; }
+.ov-news { display: grid; gap: 10px; text-align: left; border-top: 1px solid var(--line); padding-top: 10px; }
+.news h4 { margin: 0 0 4px; font: 800 1.1rem var(--display); display: flex; align-items: center; }
+.news ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.news li { display: grid; grid-template-columns: 24px 1fr; gap: 6px; align-items: center; }
+.news .up { color: var(--gold); text-align: center; }
+.news li b { color: var(--gold); }
+.medal { width: 24px; height: 24px; fill: var(--gold); flex: none; }
+.medal .star { fill: #1a1a1a; }
+.aw-group { font: 800 1.15rem var(--display); margin: 0; }
+.badges { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 10px; }
+.badge-card { display: grid; grid-template-columns: 40px 1fr; gap: 12px; align-items: center; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 12px; }
+.badge-card .medal { width: 40px; height: 40px; fill: var(--line-2); }
+.badge-card.got { border-color: color-mix(in srgb, var(--gold) 55%, transparent); }
+.badge-card.got .medal { fill: var(--gold); }
+.badge-card > div { display: grid; gap: 2px; min-width: 0; }
+.badge-card b { font: 800 1.25rem var(--display); line-height: 1.1; }
+.badge-card span { color: var(--muted); font-size: .85rem; }
+.badge-card.got small { color: var(--gold); }
+.badge-card .prog { display: block; height: 5px; border-radius: 3px; background: var(--bg); overflow: hidden; margin-top: 4px; }
+.badge-card .prog i { display: block; height: 100%; background: var(--gold); }
+.rec-table td { white-space: normal; }
+.rec-table td:nth-child(2) { text-align: left; }
+.rec-table td:nth-child(3), .rec-table td:nth-child(4) { white-space: nowrap; }
+.rec-table td:nth-child(3) { color: var(--gold); }
+.rec-table td:first-child { font: 600 .95rem var(--body); }
+
+/* ---------- Checkout-Trainer und Training (ab 0.19.0) ---------- */
+.pgrid .track.co-track { grid-template-columns: repeat(10, minmax(0, 1fr)); }
+.pgrid.n1 .co-track i, .pgrid.n2 .co-track i { font-size: clamp(.75rem, min(3cqh, 2.4cqw), 1.4rem); }
+.drills { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); gap: 12px; }
+.drill, .area { align-content: start; }
+.drill .btn-row { align-self: end; }
+.drill.full { border-color: color-mix(in srgb, var(--green) 55%, var(--line)); }
+.dr-head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
+.dr-count { font: 800 1.35rem var(--display); color: var(--muted); }
+.drill.full .dr-count { color: var(--green); }
+.dr-val { font: 800 2rem var(--display); line-height: 1; }
+.area .up { color: var(--green); }
+.area .down { color: var(--red); }
+.training .small { font-size: .9rem; }
+.training section > p { margin: 0; }
+.weak { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); gap: 14px; }
+.weak h4 { margin: 0 0 6px; color: var(--muted); font: 600 .85rem var(--body); }
+.weak-l { display: flex; flex-wrap: wrap; gap: 8px; }
+.weak-n { display: grid; justify-items: center; min-width: 78px; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 8px 10px; }
+.weak-n b { font: 800 1.7rem var(--display); line-height: 1; }
+@media (orientation: landscape) and (min-width: 1000px) {
+  .training .drills { grid-template-columns: 1fr 1fr; }
+}

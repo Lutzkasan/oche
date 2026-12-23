@@ -14,6 +14,8 @@
 //
 // Taktik je Modus: plan(st) liefert { aim, call? } oder { stop: true }. aim ist { s, m } mit
 //   m 3 Triple, m 2 Doppel, m 1 äußeres Single, m 0 die Zahl, Ring egal. s 25: m 2 Bull-Mitte, m 1 der 25er-Ring.
+import { tnBull } from './rules/tennis.js';
+import { atc180Target } from './rules/atc180.js';
 import { BOARD_ORDER } from './charts.js';
 import { checkoutDarts } from './checkout.js';
 import { ALL_DARTS, value } from './rules/x01.js';
@@ -170,7 +172,10 @@ function marksAim(st, rows, o = {}) {
   };
   if (o.ordered) {
     const r = rows.find((x) => mine(x) < NEED);
-    return r ? rowAim(r, NEED - mine(r)) : T(20);
+    if (r) return rowAim(r, NEED - mine(r));
+    // Alles zu, aber nach Punkten hinten: dort punkten, wo noch jemand offen ist
+    const gap = rows.find((x) => x.value && opp.some((q) => openFor(q, x))) || rows.find((x) => opp.some((q) => openFor(q, x)));
+    return gap ? rowAim(gap, NEED) : T(20);
   }
   if (o.points) {
     const cut = o.points === 'cutthroat';
@@ -277,7 +282,10 @@ function fivesAim(st) {
   const cap = cfg.over === 'reach' ? Infinity : (cfg.goal - leg.score[p]) * 5 - sum;
   const darts = ALL_DARTS.map((d) => ({ d, v: fivesValue(d, cfg) }));
   const pick = (ok) => darts.filter(({ v }) => v > 0 && v <= cap && ok(v)).sort((a, b) => b.v - a.v)[0]?.d;
-  const d = k === 2 ? pick((v) => (sum + v) % 5 === 0) : pick((v) => v % 5 === 0 && cap - v >= 0);
+  // Jeder der übrigen Darts braucht noch mindestens 1 Punkt. Bis 0.17.0 blieb dafür kein Platz: Bei Rest 1 warf der Bot
+  // erst auf die 5 und danach zwangsläufig einen Bust. Standen beide Bots dort, endete das Spiel nie.
+  const room = (v) => cap - v >= 2 - k;
+  const d = k === 2 ? pick((v) => (sum + v) % 5 === 0) : pick((v) => v % 5 === 0 && room(v)) || pick(room);
   return d ? asAim(d) : S1(5);
 }
 
@@ -322,6 +330,23 @@ function snookerPlan(st) {
   return colourAim(on);
 }
 
+// Castle: eigene Burg bauen. Steht ein Gegner kurz vor dem Ziel und weiter als man selbst, dessen Steine abreißen.
+function castleAim(st) {
+  const { bricks } = st.leg, p = st.current, { numbers, goal } = st.cfg;
+  if (goal - bricks[p] <= 3) return T(numbers[p]);
+  const top = others(st, p).sort((a, b) => bricks[b] - bricks[a])[0];
+  return T(numbers[goal - bricks[top] <= 3 && bricks[top] > bricks[p] ? top : p]);
+}
+
+// Tennis: Aufschlag mitten in die Hälfte, damit auch ein knapper Fehlwurf noch gilt (11 zwischen 8 und 14, 6 zwischen 13 und 10)
+function tennisAim(st) {
+  const leg = st.leg;
+  if (tnBull(leg)) return BULL;
+  if (leg.target !== null) return T(leg.target);
+  const n = leg.half === 0 ? 11 : 6;
+  return st.turn.darts.length ? ANY(n) : st.cfg.ace ? Dd(n) : T(n);
+}
+
 function highlowAim(st) {
   if (st.cfg.dir === 'low') return BULL;
   if (st.cfg.ban180 && st.turn.darts.length === 2 && st.leg.turnPts === 120) return S1(20);
@@ -336,6 +361,7 @@ const PLANS = {
     return { aim: finishAim(leg.rem[p], left(st), cfg.out) };
   },
   c121: (st) => ({ aim: finishAim(st.leg.rem[st.current], left(st), 'double') }),
+  cotrain: (st) => ({ aim: finishAim(st.leg.rem[st.current], left(st), 'double') }),
   gallery: (st) => { const { out, over } = galleryOut(st.cfg); return { aim: finishAim(st.leg.rem[st.current], left(st), out, over) }; },
   cricket: (st) => ({ aim: marksAim(st, cricketRows(st.cfg), { points: st.cfg.variant === 'cutthroat' ? 'cutthroat' : 'standard' }) }),
   mickey: (st) => ({ aim: marksAim(st, mickeyRows(st.cfg), { ordered: st.cfg.ordered, points: st.cfg.points ? 'standard' : null }) }),
@@ -354,6 +380,9 @@ const PLANS = {
   knockout: () => ({ aim: T(20) }),
   engcricket: (st) => ({ aim: st.current === st.leg.bat ? T(20) : BULL }),
   football: (st) => ({ aim: st.leg.ball[st.current] ? Dd(20) : BULL }),
+  castle: (st) => ({ aim: castleAim(st) }),
+  tennis: (st) => ({ aim: tennisAim(st) }),
+  atc180: (st) => ({ aim: tripleAim(atc180Target(st.leg, st.current)) }),
   countup: () => ({ aim: T(20) }),
   shanghai: (st) => ({ aim: tripleAim(shanghaiTarget(st.leg.rounds[st.current] + 1)) }),
   baseball: (st) => ({ aim: tripleAim(baseballTarget(st.leg.rounds[st.current] + 1, st.cfg)) }),

@@ -16,7 +16,7 @@ import { tr, trn } from '../i18n.js';
 export const c121 = {
   id: 'c121',
   title: (cfg) => String(cfg.start),
-  subtitle: (cfg) => `${cfg.turns * 3} Darts · ${trn(cfg.attempts, '1 Versuch', '{n} Versuche')} · ${cfg.fail === 'start' ? tr('zurück auf Start') : tr('Fehlversuch −1')}${cfg.lock ? ' · ' + tr('3-Dart-Check sichert') : ''}`,
+  subtitle: (cfg) => `${trn(cfg.turns * 3, '1 Dart', '{n} Darts')} · ${trn(cfg.attempts, '1 Versuch', '{n} Versuche')} · ${cfg.fail === 'start' ? tr('zurück auf Start') : tr('Fehlversuch −1')}${cfg.lock ? ' · ' + tr('3-Dart-Check sichert') : ''}`,
   defaults: { start: 121, turns: 3, attempts: 10, fail: 'down', lock: true },
 
   initLeg(cfg, n) {

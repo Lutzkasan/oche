@@ -1,33 +1,43 @@
 import * as db from './db.js';
 import { tr, trn, LANG, LANGS, LANG_KEY, setLang, LOCALE } from './i18n.js';
-import { replay, RULES, matchLine, canStop, prepareConfig } from './engine.js';
-import { playerStats, filterGames, rolling, hasPlay, hasDarts, gameTime, replayCached } from './stats.js';
-import { lineChart, bindCharts, boardHeatmap, fieldLabel } from './charts.js';
+import { replay, step, RULES, matchLine, canStop, prepareConfig } from './engine.js';
+import { playerStats, filterGames, rolling, hasPlay, hasDarts, gameTime, replayCached, ownStart } from './stats.js';
+import { duelGames, duelRecord, duelSeries, duelWinner, topPair } from './duel.js';
+import { tourState, withWalkover, matchCount, shuffle, TOUR_MIN, TOUR_MAX } from './tournament.js';
+import { AREAS, progress, weakRests, weekPlan } from './training.js';
+import { records, awards, newsFor, newAwards, AWARDS } from './awards.js';
+import { HANDICAP, hasHandicap, clampHandicap, handicapList, rotateHandicap } from './handicap.js';
+import { lineChart, duelChart, bindCharts, boardHeatmap, fieldLabel } from './charts.js';
 import { HELP, TERMS } from './help.js';
 import { GROUPS, setupDefaults, gaList } from './modes.js';
 import { TARGETS_MIN, TARGETS_MAX, TARGETS_COUNT } from './rules/gallery.js';
 import { suggestCheckout } from './checkout.js';
 import { botEntry, levelForAvg, clampLevel, avgFor, LEVEL_MIN, LEVEL_MAX } from './bot.js';
 import {
-  S, MODES, COLORS, esc, uid, num, pct, day, player, pcolor, pname,
+  S, MODES, COLORS, esc, uid, num, pct, day, signed, player, pcolor, pname,
   dialog, toast, flash, clearFlash, seg, stepper, isBot, nameHtml, botIcon, sides, sideOf, sideIds, sideCount, isWinner,
 } from './ui.js';
 
-export const APP_VERSION = '0.15.0';
+export const APP_VERSION = '0.19.1';
 export const BUILD = 'dev'; // setzt tools/build.mjs beim Deploy
 const BACKUP_DAYS = 7;
 // Alles, was die App außerhalb von IndexedDB ablegt. Zurücksetzen löscht genau diese Schlüssel.
-const LOCAL_KEYS = ['oche.setup', 'oche.statsFilter', 'oche.prefs', LANG_KEY];
+const LOCAL_KEYS = ['oche.setup', 'oche.statsFilter', 'oche.prefs', LANG_KEY, 'oche.tourSetup'];
 const RESET_WORD = tr('LÖSCHEN');
 
 const $app = document.getElementById('app');
 
 // ---------- Hilfen ----------
-function loadSetup() {
-  const def = { mode: 'x01', legs: 1, sets: 1, players: [], ...setupDefaults() };
-  try { return { ...def, ...JSON.parse(localStorage.getItem(LOCAL_KEYS[0]) || '{}') }; } catch { return def; }
+// Neues Spiel und neues Turnier merken sich ihre Auswahl getrennt. S.setup zeigt auf die der offenen Ansicht (paint),
+// so arbeiten Optionen, Stepper und Spielerauswahl für beide unverändert.
+function loadSetups() {
+  const def = { mode: 'x01', legs: 1, sets: 1, players: [], hc: 0, hcVals: {}, ...setupDefaults() };
+  const load = (key, d) => { try { return { ...d, ...JSON.parse(localStorage.getItem(key) || '{}') }; } catch { return d; } };
+  S.gameSetup = load(LOCAL_KEYS[0], { ...def, players: [] });
+  S.tourSetup = load(LOCAL_KEYS[4], { ...def, players: [], tFormat: 'rr', tDouble: 0, tThird: 0, tDraw: 'random', tName: '' });
+  S.setup = S.gameSetup;
 }
-function saveSetup() { try { localStorage.setItem(LOCAL_KEYS[0], JSON.stringify(S.setup)); } catch { /* nur Komfort */ } }
+function saveSetup() { try { localStorage.setItem(LOCAL_KEYS[S.setup === S.tourSetup ? 4 : 0], JSON.stringify(S.setup)); } catch { /* nur Komfort */ } }
 // Einstellungen unter „Daten“ (ab 0.11.0): speech = Score-Ansage per Sprachausgabe
 function loadPrefs() {
   const def = { speech: false };
@@ -43,12 +53,14 @@ const archivedPlayers = () => S.players.filter((p) => p.archived).sort(byName);
 // ---------- Ansichten ----------
 const VIEWS = {
   home: viewHome, players: viewPlayers, setup: viewSetup, game: viewGame, stats: viewStats, data: viewData, results: viewResults,
+  training: viewTraining, tours: viewTours, tourSetup: viewSetup, tour: viewTour,
 };
 
 function paint() {
+  S.setup = S.view === 'tourSetup' ? S.tourSetup : S.gameSetup;
   $app.innerHTML = VIEWS[S.view]();
   $app.dataset.view = S.view;
-  if (S.view === 'stats') bindCharts($app);
+  if (S.view === 'stats' || S.view === 'training') bindCharts($app);
 }
 
 // Fehlergrenze (ab 0.7.1). Bis 0.7.0 brach ein einziges Spiel, das sich nicht nachspielen oder anzeigen ließ,
@@ -154,24 +166,30 @@ function backupBanner() {
 
 function gameTitle(g) {
   const r = RULES[g.mode];
-  return `${esc(r.title(g.config))} <small>${esc(r.subtitle(g.config))}</small>`;
+  const t = tourOf(g);
+  return `${esc(r.title(g.config))} <small>${esc(r.subtitle(g.config))}</small>${t ? ` <small class="t-tag">${tr('Turnier')}: ${esc(tourName(t))}</small>` : ''}${hasHandicap(g) ? ` <small class="t-tag">${tr('Handicap')}</small>` : ''}`;
 }
 
 // Startseite: nur laufende Spiele. Beendete Spiele stehen unter „Ergebnisse".
 function viewHome() {
   const running = S.games.filter((g) => g.status === 'active').sort((a, b) => b.updatedAt - a.updatedAt);
   const finished = S.games.filter((g) => g.status === 'finished').length;
+  const tours = S.tours.map((t) => [t, tourState(t, S.games)]);
+  const openTours = tours.filter(([, x]) => !x.done).sort(([a], [b]) => b.updatedAt - a.updatedAt);
   const more = Object.values(MODES).filter((u) => u.group !== 'classic').length;
   return `<main class="home"><div class="home-main">
     <header class="brand">${logo()}<div><h1>Oche</h1><span>Dart Counter</span></div></header>
     ${backupBanner()}
     <nav class="tiles">
       <button class="tile big" data-a="nav" data-v="setup"><span class="t-ico">▶</span><b>${tr('Neues Spiel')}</b><span>X01 · Cricket · ${tr('{n} Party- und Trainingsspiele', { n: more })}</span></button>
+      <button class="tile" data-a="nav" data-v="tours"><b>${tr('Turnier')}</b><span>${openTours.length ? trn(openTours.length, '1 Turnier läuft', '{n} Turniere laufen') : tr('Jeder gegen jeden oder K.-o.')}</span></button>
+      <button class="tile" data-a="nav" data-v="training"><b>${tr('Training')}</b><span>${tr('Wochenplan aus deiner Statistik')}</span></button>
       <button class="tile" data-a="nav" data-v="players"><b>${tr('Spieler')}</b><span>${trn(visiblePlayers().length, '1 Profil', '{n} Profile')}</span></button>
       <button class="tile" data-a="nav" data-v="stats"><b>${tr('Statistik')}</b><span>${tr('Averages, Doppel, Trefferquoten')}</span></button>
       <button class="tile" data-a="nav" data-v="data"><b>${tr('Daten')}</b><span>${tr('Sichern · Einstellungen · Archiv')}</span></button>
       <button class="tile" data-a="nav" data-v="results"><b>${tr('Ergebnisse')}</b><span>${trn(finished, '1 beendetes Spiel', '{n} beendete Spiele')}</span></button>
     </nav></div><div class="home-side">
+    ${openTours.length ? `<section><h3 class="sec">${tr('Laufende Turniere')}</h3><div class="list">${openTours.map(([t, x]) => tourRow(t, x)).join('')}</div></section>` : ''}
     <section><h3 class="sec">${tr('Laufende Spiele')}</h3>${running.length ? `<div class="list">${running.map((g) => {
       const st = replay(g), ui = MODES[g.mode];
       return `<button class="row" data-a="resume" data-v="${g.id}">
@@ -205,7 +223,7 @@ function viewResults() {
 
 const botText = (p) => `Bot · ${tr('Stärke')} ${p.bot.level}${p.bot.adapt ? ' · ' + tr('passt sich an') : ''}`;
 // Regler für die Bot-Stärke mit Anzeige des Averages, der zur Stufe gehört (bot.js, avgFor)
-const levelSlider = (v) => `<label class="lvl"><span>${tr('Stärke')} <b data-out="level">${v}</b> <small data-out="avg">Average ≈ ${Math.round(avgFor(v))}</small></span>
+const levelSlider = (v) => `<label class="lvl"><span>${tr('Stärke')} <b data-out="level">${v}</b> <small data-out="avg">${tr('Average')} ≈ ${Math.round(avgFor(v))}</small></span>
   <input type="range" name="level" min="${LEVEL_MIN}" max="${LEVEL_MAX}" value="${v}" data-input="botLevel"></label>
 `;
 const adaptBox = (on) => `<label class="check"><input type="checkbox" name="adapt" ${on ? 'checked' : ''}> ${tr('Passt sich an: startet mit dem X01-Average der Gegner aus ihren letzten {n} Spielen', { n: ADAPT_GAMES })}</label>`;
@@ -230,11 +248,12 @@ function viewPlayers() {
     </form></div>
     <div class="list cols">${list.map((p) => {
       const n = count(p.id);
+      const keep = n || S.tours.some((t) => t.playerIds.includes(p.id));
       return `<div class="row static ${isBot(p) ? 'bot' : ''}">
       <span class="dot" style="--pc:${p.color}"></span><span class="r-main">${nameHtml(p)}</span>
       <span class="r-sub">${isBot(p) ? botText(p) + ' · ' : ''}${games(n)}</span>
       <span class="r-actions"><button class="btn sm" data-a="editPlayer" data-v="${p.id}">${tr('Bearbeiten')}</button>
-      <button class="btn sm ghost" data-a="removePlayer" data-v="${p.id}">${n ? tr('Archivieren') : tr('Löschen')}</button></span></div>`;
+      <button class="btn sm ghost" data-a="removePlayer" data-v="${p.id}">${keep ? tr('Archivieren') : tr('Löschen')}</button></span></div>`;
     }).join('') || '<p class="muted">' + tr('Noch keine Spieler. Leg oben das erste Profil an.') + '</p>'}</div>
   </main>`;
 }
@@ -246,35 +265,79 @@ function modeGrid(cur) {
 }
 
 function viewSetup() {
-  const s = S.setup;
+  const s = S.setup, tour = S.view === 'tourSetup';
   if (!MODES[s.mode]) s.mode = 'x01';
   s.players = s.players.filter((id) => S.players.some((p) => p.id === id && !p.archived));
   const ui = MODES[s.mode], rule = RULES[s.mode];
   const n = s.players.length;
-  const team = teamsOn(s);
+  const team = !tour && teamsOn(s);
   // Die Regel zählt Seiten, im Team sind das je zwei Spieler. Unter zwei Teams geht es nicht (Meldung unten).
-  const minP = team ? 1 : rule.minPlayers || 1, maxP = (rule.maxPlayers || Infinity) * (team ? 2 : 1);
-  const why = (n && n < minP ? tr('{x} braucht mindestens {n} Spieler.', { x: ui.label, n: minP }) : n > maxP ? tr('{x} geht mit höchstens {n} Spielern.', { x: ui.label, n: maxP }) : '')
+  const minP = tour ? TOUR_MIN : team ? 1 : rule.minPlayers || 1, maxP = tour ? TOUR_MAX[s.tFormat] : (rule.maxPlayers || Infinity) * (team ? 2 : 1);
+  const why = (tour && n < minP ? tr('Ein Turnier braucht mindestens {n} Spieler. Bots füllen freie Plätze auf.', { n: minP }) : tour && n > maxP ? tr('Diese Turnierform geht mit höchstens {n} Spielern.', { n: maxP }) : '')
+    || (n && n < minP ? tr('{x} braucht mindestens {n} Spieler.', { x: ui.label, n: minP }) : n > maxP ? tr('{x} geht mit höchstens {n} Spielern.', { x: ui.label, n: maxP }) : '')
     || (team && n && (n < 4 || n % 2) ? tr('Zweierteams brauchen eine gerade Zahl Spieler, mindestens 4. Sonst stell „Spielweise“ auf Einzeln.') : '')
     || ui.setupCheck?.(s) || '';
-  return `${topbar(tr('Neues Spiel'))}<main class="page setup">
+  return `${tour ? topbar(tr('Neues Turnier'), '', 'tours') : topbar(tr('Neues Spiel'))}<main class="page setup">
     <section class="card modes"><label>${tr('Spiel')}</label>${modeGrid(s.mode)}</section>
-    <div class="setup-side"><section class="card">
+    <div class="setup-side">${tour ? tourOptions(s, n) : ''}<section class="card">
       <div class="opt-head"><h3>${esc(ui.label)}</h3><button class="btn sm" data-a="help" data-v="${s.mode}">${tr('Regeln')}</button></div>
-      ${ui.opts.filter(([, , , , when]) => !when || when(s)).map(([k, label, choices]) => `<label>${label}</label>${seg(k, choices)}`).join('')}
+      ${ui.opts.filter(([k, , , , when]) => (!when || when(s)) && !(tour && k === 'teams')).map(([k, label, choices]) => `<label>${label}</label>${seg(k, choices)}`).join('')}
       ${ui.setupExtra?.(s) || ''}
       <div class="two"><div><label>${tr('Legs')}</label>${stepper('legs', 1, 11, (v) => tr('First to {n}', { n: v }))}</div>
       <div><label>${tr('Sets')}</label>${stepper('sets', 1, 7, (v) => (v === 1 ? tr('Ohne Sets') : tr('First to {n}', { n: v })))}</div></div></section>
-    <section class="card"><label>${tr('Spieler')} <small>${tr('in Wurfreihenfolge antippen')}${maxP < Infinity ? ' · ' + tr('höchstens {n}', { n: maxP }) : ''}</small></label>
+    <section class="card"><label>${tr('Spieler')} <small>${tour ? (s.tFormat === 'ko' && s.tDraw === 'order' ? tr('Stärkste zuerst antippen') : tr('antippen, wer mitspielt')) : tr('in Wurfreihenfolge antippen')}${maxP < Infinity ? ' · ' + tr('höchstens {n}', { n: maxP }) : ''}</small></label>
       <div class="chips">${visiblePlayers().map((p) => {
         const i = s.players.indexOf(p.id);
-        return `<button class="chip ${i >= 0 ? 'on' : ''} ${isBot(p) ? 'bot' : ''}" style="--pc:${p.color}" data-a="togglePlayer" data-v="${p.id}">${i >= 0 ? `<em>${i + 1}</em>` : ''}${nameHtml(p)}${isBot(p) ? `<small>${botChipLevel(p, s.players)}</small>` : ''}</button>`;
+        return `<button class="chip ${i >= 0 ? 'on' : ''} ${isBot(p) ? 'bot' : ''}" style="--pc:${p.color}" data-a="togglePlayer" data-v="${p.id}">${i >= 0 ? `<em>${i + 1}</em>` : ''}${nameHtml(p)}${isBot(p) ? `<small>${tour ? p.bot.level : botChipLevel(p, s.players)}</small>` : ''}</button>`;
       }).join('')}<button class="chip add" data-a="quickPlayer">${tr('+ Neuer Spieler')}</button></div>
-      ${team ? teamPreview(s.players) : ''}</section>
-    <button class="btn primary xl" data-a="start" ${n >= minP && n <= maxP && !why ? '' : 'disabled'}>${tr('Spiel starten')}</button>
+      ${team ? teamPreview(s.players) : ''}${handicapSetup(s, team)}</section>
+    <button class="btn primary xl" data-a="${tour ? 'startTour' : 'start'}" ${n >= minP && n <= maxP && !why ? '' : 'disabled'}>${tour ? tr('Turnier starten') : tr('Spiel starten')}</button>
     ${why ? `<p class="muted hint center">${why}</p>` : ''}</div>
   </main>`;
 }
+
+// ---------- Handicap (ab 0.18.0) ----------
+// Startwert je Spieler oder Team. Gemerkt je Spiel, Grundwert und Spieler (hcVals), damit die Runde nächste Woche
+// dieselben Werte vorfindet. Ein anderer Grundwert (301 statt 501) hat eigene Werte.
+const hcUnit = (kind, v) => ({
+  start: () => trn(v, '1 Punkt', '{n} Punkte'), lives: () => trn(v, '1 Leben', '{n} Leben'), marks: () => (v ? '+' : '') + trn(v, '1 Mark', '{n} Marks'),
+  points: () => (v ? '+' : '') + trn(v, '1 Punkt', '{n} Punkte'), goals: () => (v ? '+' : '') + trn(v, '1 Tor', '{n} Tore'), bricks: () => (v ? '+' : '') + trn(v, '1 Stein', '{n} Steine'),
+}[kind]());
+const hcSpec = (mode, cfg) => HANDICAP[mode]?.(cfg);
+const hcKey = (mode, spec) => `${mode}-${spec.base}`;
+// Seiten der Auswahl als Listen von Spieler-IDs, wie teamOf sie bildet
+const pickedSides = (ids, team) => { if (!team) return ids.map((id) => [id]); const t = teamOf(ids.length); return Array.from({ length: ids.length / 2 }, (_, k) => ids.filter((_, i) => t[i] === k)); };
+function hcValues(s, ids, team) {
+  const spec = hcSpec(s.mode, MODES[s.mode].config(s)), mem = s.hcVals?.[hcKey(s.mode, spec)] || {};
+  return { spec, sides: pickedSides(ids, team).map((l) => ({ ids: l, key: l.join('+'), value: clampHandicap(spec, mem[l.join('+')]) })) };
+}
+// Liste für config.handicap bzw. das Turnier, null ohne Handicap
+function hcFor(s, ids, team) {
+  if (Number(s.hc) !== 1 || !HANDICAP[s.mode] || (team ? ids.length / 2 : ids.length) < 2) return null;
+  const { spec, sides: l } = hcValues(s, ids, team);
+  return handicapList(spec, l.map((x) => x.value));
+}
+function handicapSetup(s, team) {
+  if (!HANDICAP[s.mode]) return '';
+  const n = s.players.length, ready = team ? n >= 4 && n % 2 === 0 : n >= 2;
+  let rows = '';
+  if (Number(s.hc) === 1 && !ready) rows = `<p class="muted small">${tr('Wähl zuerst die Spieler, dann stellst du ihre Startwerte ein.')}</p>`;
+  else if (Number(s.hc) === 1) {
+    const { spec, sides: l } = hcValues(s, s.players, team);
+    rows = `<p class="muted small">${hcHelp(spec.kind)}</p><div class="hc-rows">${l.map((x) => `<div class="hc-row"><span>${x.ids.map((id) => `<span class="dot" style="--pc:${player(id).color}"></span>${nameHtml(player(id))}`).join(' & ')}</span>
+      <div class="stepper"><button data-a="hcStep" data-k="${x.key}" data-v="-1" ${x.value <= spec.min ? 'disabled' : ''} aria-label="${tr('Weniger')}">−</button><b class="${x.value === spec.base ? '' : 'set'}">${hcUnit(spec.kind, x.value)}</b><button data-a="hcStep" data-k="${x.key}" data-v="1" ${x.value >= spec.max ? 'disabled' : ''} aria-label="${tr('Mehr')}">+</button></div></div>`).join('')}</div>`;
+  }
+  return `<label>${tr('Handicap')}</label>${seg('hc', [[0, tr('Aus')], [1, tr('An')]])}${rows}`;
+}
+const hcHelp = (kind) => ({
+  start: tr('Jeder startet mit eigenen Punkten. Wer schwächer spielt, bekommt weniger.'),
+  lives: tr('Jeder startet mit eigenen Leben. Wer schwächer spielt, bekommt mehr.'),
+  marks: tr('Wer schwächer spielt, startet mit Marks: der Reihe nach je eins auf jedes Feld, dann wieder von vorn, höchstens zwei je Feld.'),
+  points: tr('Wer schwächer spielt, startet mit einem Vorsprung an Punkten.'),
+  goals: tr('Wer schwächer spielt, startet mit einem Vorsprung an Toren.'),
+  bricks: tr('Wer schwächer spielt, startet mit einem Vorsprung an Steinen.'),
+}[kind]);
+const hcText = (mode, cfg, list, names) => { const { kind } = hcSpec(mode, cfg); return list.map((v, i) => `${names[i]} ${hcUnit(kind, v)}`).join(' · '); };
 
 // ---------- Teams (ab 0.12.0) ----------
 // Zweierteams, ab 0.15.0 in allen Spielen (Entscheidungen des Nutzers vom 24./25.11. und 22.12.2026). Seite = Position modulo Seitenzahl:
@@ -287,24 +350,108 @@ function teamPreview(ids) {
   return `<div class="team-preview">${Array.from({ length: k }, (_, side) => `<span>${tr('Team {n}', { n: side + 1 })}: ${ids.filter((_, i) => t[i] === side).map((id) => nameHtml(player(id))).join(' & ')}</span>`).join('')}</div>`;
 }
 
+// ---------- Turnier (ab 0.17.0) ----------
+// Stand, Tabelle und Baum rechnet tournament.js aus den Vorgaben und den Spielen. Hier stehen nur Anzeige und Eingabe.
+const tourOf = (g) => (g?.tour ? S.tours.find((t) => t.id === g.tour) : undefined);
+const tourName = (t) => t.name || tr('Turnier vom {d}', { d: day(t.createdAt) });
+const tourForm = (t) => (t.format === 'ko' ? tr('K.-o.') : t.double ? tr('Jeder gegen jeden, Hin- und Rückrunde') : tr('Jeder gegen jeden'));
+const lengthText = (cfg) => (cfg.sets > 1 ? tr('First to {s} Sets à {l} Legs', { s: cfg.sets, l: cfg.legs }) : `${tr('First to {n}', { n: cfg.legs })} ${cfg.legs === 1 ? tr('Leg') : tr('Legs')}`);
+const names = (ids) => ids.map((id) => nameHtml(player(id))).join(', ');
+
+function tourOptions(s, n) {
+  const count = n >= TOUR_MIN ? matchCount(s.tFormat, n, { double: Number(s.tDouble) === 1, third: Number(s.tThird) === 1 }) : 0;
+  return `<section class="card tour-opts"><h3>${tr('Turnier')}</h3>
+    <label>${tr('Name')}</label><input class="field" data-input="tourName" value="${esc(s.tName)}" maxlength="24" autocomplete="off" placeholder="${tr('Turnier vom {d}', { d: day(Date.now()) })}">
+    <label>${tr('Form')}</label>${seg('tFormat', [['rr', tr('Jeder gegen jeden')], ['ko', tr('K.-o.')]])}
+    ${s.tFormat === 'ko' ? `<label>${tr('Paarungen')}</label>${seg('tDraw', [['random', tr('Auslosen')], ['order', tr('Setzliste')]])}
+      <label>${tr('Spiel um Platz 3')}</label>${seg('tThird', [[1, tr('Ja')], [0, tr('Nein')]])}`
+    : `<label>${tr('Runden')}</label>${seg('tDouble', [[0, tr('Einfach')], [1, tr('Hin- und Rückrunde')]])}`}
+    ${count ? `<p class="muted small">${trn(count, '1 Spiel', '{n} Spiele')}</p>` : ''}</section>`;
+}
+
+function tourRow(t, x) {
+  const sub = x.done ? `${tr('Sieg')}: ${names(x.podium[0])}` : tr('{a} von {n} Spielen', { a: x.played, n: x.total });
+  return `<button class="row tour-row" data-a="openTour" data-v="${t.id}">
+    <span class="r-main">${esc(tourName(t))} <small>${esc(RULES[t.mode].title(t.config))} · ${tourForm(t)}</small></span>
+    <span class="r-sub">${sub}</span><span class="${x.done ? 'r-date' : 'r-go'}">${x.done ? day(x.finishedAt) : tr('Öffnen ›')}</span></button>`;
+}
+
+function viewTours() {
+  const all = S.tours.map((t) => [t, tourState(t, S.games)]);
+  const open = all.filter(([, x]) => !x.done).sort(([a], [b]) => b.updatedAt - a.updatedAt);
+  const done = all.filter(([, x]) => x.done).sort(([, a], [, b]) => b.finishedAt - a.finishedAt);
+  return `${topbar(tr('Turnier'))}<main class="page">
+    <button class="btn primary xl" data-a="nav" data-v="tourSetup">${tr('Neues Turnier')}</button>
+    ${open.length ? `<h3 class="sec">${tr('Laufende Turniere')}</h3><div class="list">${open.map(([t, x]) => tourRow(t, x)).join('')}</div>` : ''}
+    ${done.length ? `<h3 class="sec">${tr('Beendete Turniere')}</h3><div class="list">${done.map(([t, x]) => tourRow(t, x)).join('')}</div>` : ''}
+    ${all.length ? '' : `<p class="muted">${tr('Noch kein Turnier. Ab drei Spielern geht es los, Bots zählen mit.')}</p>`}
+  </main>`;
+}
+
+// Eine Begegnung: antippbar, solange etwas zu tun ist (starten, fortsetzen, Wertung ohne Spiel ändern)
+function matchCard(m) {
+  const line = (id, i) => {
+    const win = m.status !== 'bye' && m.winner != null && m.winner === id, pl = id == null ? null : player(id);
+    return `<span class="mc-p ${win ? 'win' : m.status === 'done' ? 'lost' : ''}" ${pl ? `style="--pc:${pl.color}"` : ''}><i>${pl ? nameHtml(pl) : m.status === 'bye' ? tr('Freilos') : tr('offen')}</i><b>${m.score ? m.score[i] : ''}</b></span>`;
+  };
+  const note = m.status === 'running' ? tr('läuft') : m.wo ? tr('ohne Spiel') : m.status === 'open' ? tr('Starten ›') : '';
+  const act = m.status === 'open' || m.status === 'running' || m.wo;
+  return `<${act ? 'button' : 'div'} class="mcard ${m.status}" ${act ? `data-a="tourMatch" data-v="${m.key}"` : ''}>${line(m.a, 0)}${line(m.b, 1)}${note ? `<small>${note}</small>` : ''}</${act ? 'button' : 'div'}>`;
+}
+const koName = (of) => ({ 1: tr('Finale'), 2: tr('Halbfinale'), 4: tr('Viertelfinale'), 8: tr('Achtelfinale') }[of] || tr('Runde {n}', { n: of * 2 }));
+const roundName = (r) => (r.kind === 'ko' ? koName(r.of) : r.kind === 'third' ? tr('Spiel um Platz 3') : r.kind === 'playoff' ? tr('Stechen') : tr('Runde {n}', { n: r.no }));
+
+function viewTour() {
+  const t = S.tours.find((x) => x.id === S.tourId);
+  if (!t) return viewTours();
+  const x = tourState(t, S.games), ko = t.format === 'ko', unit = t.config.sets > 1 ? tr('Sets') : tr('Legs');
+  const nx = x.next, rule = RULES[t.mode];
+  const status = x.done
+    ? `<section class="card tour-win" style="--pc:${player(x.podium[0][0]).color}"><p class="ov-kicker">${x.podium[0].length > 1 ? tr('Titel geteilt') : tr('Turniersieg')}</p><h2>${names(x.podium[0])}</h2>
+      ${ko ? `<p class="muted">${tr('Platz 2')}: ${names(x.podium[1])}${x.podium[2].length ? ` · ${tr('Platz 3')}: ${names(x.podium[2])}` : ''}</p>` : ''}
+      ${t.shared && x.podium[0].length > 1 ? `<div class="btn-row"><button class="btn sm" data-a="tourShare" data-v="0">${tr('Doch ein Stechen')}</button></div>` : ''}</section>`
+    : `<section class="card tour-next">
+      ${x.tie ? `<p>${tr('Gleichstand an der Spitze: {x}. Ein Stechen entscheidet.', { x: names(x.tie) })}</p>` : ''}
+      ${nx ? `<p class="ov-kicker">${nx.status === 'running' ? tr('Läuft gerade') : tr('Nächstes Spiel')}</p>
+      <h3>${nameHtml(player(nx.a))} – ${nameHtml(player(nx.b))}</h3>
+      <button class="btn primary xl" data-a="tourMatch" data-v="${nx.key}">${nx.status === 'running' ? tr('Fortsetzen') : tr('Spiel starten')}</button>` : ''}
+      ${x.tie ? `<div class="btn-row"><button class="btn sm" data-a="tourShare" data-v="1">${tr('Titel teilen')}</button></div>` : ''}</section>`;
+  const tableHtml = ko ? '' : `<section><h3 class="sec">${tr('Tabelle')}</h3><div class="card table-card"><table class="stable tour-table">
+      <tr><th>#</th><th>${tr('Spieler')}</th><th>${tr('Spiele')}</th><th>${tr('Siege')}</th><th>${unit}</th><th>+/−</th></tr>
+      ${x.table.map((r) => `<tr class="${x.done && r.rank === 1 ? 'first' : ''}"><td>${r.rank}</td><td><span class="dot" style="--pc:${player(r.id).color}"></span>${nameHtml(player(r.id))}</td><td>${r.played}</td><td>${r.won}</td><td>${r.plus}:${r.minus}</td><td>${signed(r.plus - r.minus)}</td></tr>`).join('')}
+    </table></div><p class="muted small">${tr('Reihenfolge: Siege, Differenz, gewonnene {u}, direkter Vergleich.', { u: unit })}</p></section>`;
+  const third = x.rounds.find((r) => r.kind === 'third');
+  const plan = ko
+    ? `<section><h3 class="sec">${tr('Turnierbaum')}</h3><div class="bracket">${x.rounds.filter((r) => r.kind === 'ko').map((r) => `<div class="b-col"><h4>${roundName(r)}</h4><div class="b-ms">${r.matches.map(matchCard).join('')}</div>
+        ${r.of === 1 && third ? `<h4>${roundName(third)}</h4>${matchCard(third.matches[0])}` : ''}</div>`).join('')}</div></section>`
+    : `<section><h3 class="sec">${tr('Spielplan')}</h3><div class="t-rounds">${x.rounds.map((r) => `<div class="t-round"><h4>${roundName(r)}${r.bye ? ` <small>${tr('spielfrei')}: ${nameHtml(player(r.bye))}</small>` : ''}</h4>${r.matches.map(matchCard).join('')}</div>`).join('')}</div></section>`;
+  return `${topbar(esc(tourName(t)), '', 'tours')}<main class="page tour ${ko ? 'ko' : 'rr'}">
+    <p class="muted tour-info"><b>${esc(rule.title(t.config))}</b> ${esc(rule.subtitle(t.config))} · ${lengthText(t.config)} · ${tourForm(t)} · ${tr('{a} von {n} Spielen', { a: x.played, n: x.total })}${t.handicap ? `<br>${tr('Handicap')}: ${hcText(t.mode, t.config, t.handicap, t.playerIds.map((id) => nameHtml(player(id))))}` : ''}</p>
+    <div class="tour-top">${status}${tableHtml}</div>${plan}
+    <div class="btn-row"><button class="btn sm" data-a="help" data-v="${t.mode}">${tr('Regeln')}</button><button class="btn sm" data-a="renameTour">${tr('Umbenennen')}</button><button class="btn sm danger" data-a="deleteTour">${tr('Turnier löschen')}</button></div>
+  </main>`;
+}
+
 // ---------- Regeln ----------
-function helpHtml(mode, cfg) {
+function helpHtml(mode, cfg, g) {
   const h = HELP[mode], ui = MODES[mode];
   const opts = ui.opts.filter(([k]) => h.opts[k]).map(([k, label, choices]) => `<dt>${label} <small>${choices.map(([, t]) => t).join(' · ')}</small></dt><dd>${h.opts[k]}</dd>`).join('');
+  const hc = HANDICAP[mode] ? `<dt>${tr('Handicap')} <small>${tr('Aus')} · ${tr('An')}</small></dt><dd>${hcHelp(HANDICAP[mode](cfg || ui.config(S.setup)).kind)} ${mode === 'x01' ? tr('Dein kürzestes Leg zählt in der Statistik bei deinem eigenen Startwert.') : tr('Der Vorsprung zählt nicht zu deinen Bestwerten.')}</dd>` : '';
   const text = [h.goal, h.turn, h.score, h.win, h.example, ...Object.values(h.opts)].join(' ');
   const terms = Object.entries(TERMS).filter(([t]) => new RegExp(`\\b${t}`, 'i').test(text) || t === tr('Runde') || t === 'Leg');
   return `<div class="help">
     ${cfg ? `<p class="h-cfg">${tr('Eingestellt:')} ${esc(RULES[mode].subtitle(cfg))}</p>` : ''}
+    ${g && hasHandicap(g) ? `<p class="h-cfg">${tr('Handicap')}: ${hcText(mode, cfg, cfg.handicap, sides(g).map(nameHtml))}</p>` : ''}
     <h4>${tr('Ziel')}</h4><p>${h.goal}</p>
     <h4>${tr('So läuft eine Runde')}</h4><p>${h.turn}</p>
     <h4>${tr('Wertung')}</h4><p>${h.score}</p>
     <h4>${tr('Sieg')}</h4><p>${h.win}</p>
-    ${opts ? `<h4>${tr('Einstellungen')}</h4><dl>${opts}</dl>` : ''}
+    ${opts ? `<h4>${tr('Einstellungen')}</h4><dl>${opts}${hc}</dl>` : ''}
     <h4>${tr('Beispiel')}</h4><p>${h.example}</p>
     <h4>${tr('Begriffe')}</h4><dl class="terms">${terms.map(([t, d]) => `<dt>${t}</dt><dd>${d}</dd>`).join('')}</dl>
   </div>`;
 }
-const showHelp = (mode, cfg) => dialog({ title: tr('Regeln: {x}', { x: MODES[mode].label }), html: helpHtml(mode, cfg), cls: 'wide', buttons: [{ label: tr('Schließen'), value: 'ok', primary: true }] });
+const showHelp = (mode, cfg, g) => dialog({ title: tr('Regeln: {x}', { x: MODES[mode].label }), html: helpHtml(mode, cfg, g), cls: 'wide', buttons: [{ label: tr('Schließen'), value: 'ok', primary: true }] });
 
 // ---------- Spielansicht ----------
 function keypad(st) {
@@ -365,9 +512,23 @@ function overlay(st) {
   }).join('');
   return `<div class="overlay"><div class="ov-card match" style="--pc:${pl.color}">
     <p class="ov-kicker">${verb === 'won' ? tr('Match gewonnen') : tr('Match beendet')}</p><h2>${nameHtml(pl)}</h2>${co}
-    <table class="ov-table"><tr><th></th><th>${st.cfg.sets > 1 ? 'Sets' : 'Legs'}</th><th>${colHead}</th><th>${tr('Darts')}</th></tr>${rows}</table>
-    <div class="ov-btns"><button class="btn" data-a="undo">${tr('Rückgängig')}</button><button class="btn" data-a="nav" data-v="home">${tr('Menü')}</button>
-    <button class="btn primary" data-a="rematch">${tr('Revanche')}</button></div></div></div>`;
+    <table class="ov-table"><tr><th></th><th>${st.cfg.sets > 1 ? 'Sets' : 'Legs'}</th><th>${colHead}</th><th>${tr('Darts')}</th></tr>${rows}</table>${newsHtml(S.game)}
+    <div class="ov-btns"><button class="btn" data-a="undo">${tr('Rückgängig')}</button>${S.planGame === S.game.id ? `<button class="btn" data-a="nav" data-v="training">${tr('Zum Training')}</button>` : `<button class="btn" data-a="nav" data-v="home">${tr('Menü')}</button>`}
+    ${tourOf(S.game) ? `<button class="btn primary" data-a="openTour" data-v="${S.game.tour}">${tr('Zum Turnier')}</button>` : `<button class="btn primary" data-a="rematch">${tr('Revanche')}</button>`}</div></div></div>`;
+}
+
+// Neue Rekorde und Erfolge der Menschen in diesem Spiel, für die Sieg-Tafel
+function newsHtml(g) {
+  const MAX = 3; // Zeilen je Spieler für Rekorde und für Erfolge, der Rest als Zahl. Alles steht unter Statistik → Rekorde
+  const rows = g.playerIds.filter((id) => S.players.some((p) => p.id === id && !isBot(p))).map((id) => {
+    const n = newsFor(id, g, S.games, S.tours);
+    const l = [...n.records.slice(0, MAX).map((r) => `<li><span class="up">▲</span><span>${tr('Neue Bestleistung')}: ${recLabel(r)} <b>${recValue(r)}</b> <small>${tr('bisher {x}', { x: recValue({ ...r, value: r.prev }) })}</small></span></li>`),
+      ...n.awards.slice(0, MAX).map((w) => `<li class="aw">${MEDAL}<span>${tr('Erfolg')}: <b>${awardText(w.id)[0]}</b></span></li>`)];
+    const more = n.records.length + n.awards.length - l.length;
+    if (!l.length) return '';
+    return `<div class="news" style="--pc:${player(id).color}"><h4><span class="dot"></span>${nameHtml(player(id))}</h4><ul>${l.join('')}${more ? `<li><span></span><small>${tr('und {n} weitere', { n: more })}</small></li>` : ''}</ul></div>`;
+  }).join('');
+  return rows ? `<div class="ov-news">${rows}</div>` : '';
 }
 
 function viewGame() {
@@ -396,11 +557,11 @@ function saveStatsFilter() { try { localStorage.setItem(LOCAL_KEYS[1], JSON.stri
 
 // Auswahlliste nach Gruppen. Ein Modus erscheint, sobald der Spieler darin einen Dart geworfen hat (hasPlay,
 // dieselbe Prüfung wie in den Kennzahlen). Der gewählte Eintrag bleibt sichtbar, auch wenn er leer ist.
-function filterBar(playerGames) {
+function filterBar(playerGames, who = S.statsFor, own = who) {
   const F = S.statsFilter;
-  const played = playerGames.filter((g) => hasPlay(g, S.statsFor));
+  const played = playerGames.filter((g) => hasPlay(g, who));
   const has = (m) => F.mode === m || played.some((g) => g.mode === m);
-  const starts = [...new Set(played.filter((g) => g.mode === 'x01').map((g) => g.config.start))];
+  const starts = [...new Set(played.filter((g) => g.mode === 'x01').map((g) => ownStart(g, own)))];
   if (/^\d+$/.test(F.mode) && !starts.includes(Number(F.mode))) starts.push(Number(F.mode));
   starts.sort((a, b) => a - b);
   const opt = (v, l) => `<option value="${v}" ${String(F.mode) === String(v) ? 'selected' : ''}>${esc(l)}</option>`;
@@ -463,7 +624,7 @@ const tile = (label, value, sub = '') => `<div class="stat"><span>${label}</span
 const STATS_H = {
   tile, trend,
   // Siege nur aus Spielen mit Gegner (stats.js). Spiele allein stehen als eigene Kachel ohne Sieg-Wertung.
-  matchTiles: (s) => `${s.matches || s.vsLegs || !s.solo ? tile('Matches', `${s.won} / ${s.matches}`, tr('gewonnen · {n} verloren', { n: s.matches - s.won })) + tile('Legs', `${s.legsWon} / ${s.vsLegs}`, tr('gewonnen')) : ''}${s.solo ? tile(tr('Solo-Spiele'), s.solo, trn(s.legs - s.vsLegs, '1 Leg ohne Gegner', '{n} Legs ohne Gegner')) : ''}`,
+  matchTiles: (s) => `${s.matches || s.vsLegs || !s.solo ? tile(tr('Matches'), `${s.won} / ${s.matches}`, tr('gewonnen · {n} verloren', { n: s.matches - s.won })) + tile('Legs', `${s.legsWon} / ${s.vsLegs}`, tr('gewonnen')) : ''}${s.solo ? tile(tr('Solo-Spiele'), s.solo, trn(s.legs - s.vsLegs, '1 Leg ohne Gegner', '{n} Legs ohne Gegner')) : ''}`,
   recent: (h, title, label, d, unit = '') => (h.length ? `<h3 class="sec">${tr('Letzte {x}-Matches', { x: title })} <small>${label}</small></h3><div class="list">${h.slice(-10).reverse().map((e) => `<div class="row static"><span class="r-main">${num(e.value, d)}${unit}</span><span class="r-sub">${e.won == null ? 'Solo' : e.won ? tr('Sieg') : tr('Niederlage')}</span><span class="r-date">${day(e.at)}</span></div>`).join('')}</div>` : ''),
 };
 
@@ -493,14 +654,189 @@ function totalsSection(R, games) {
   </div></section>`;
 }
 
+// ---------- Direktvergleich (ab 0.17.0) ----------
+const statsTabs = () => `<div class="seg stats-tabs">${[['player', tr('Einzeln')], ['duel', tr('Direktvergleich')], ['awards', tr('Rekorde')]].map(([v, l]) => `<button class="${(S.statsTab || 'player') === v ? 'on' : ''}" data-a="statsTab" data-v="${v}">${l}</button>`).join('')}</div>`;
+
+// Beschriftung, Stellen und Einheit des Werts je Match stehen in modes.js im Aufruf von h.recent. Der Aufruf mit
+// leeren Bausteinen liest sie dort aus, damit sie nicht ein zweites Mal gepflegt werden.
+function valueInfo(mode, s) {
+  let info = null;
+  MODES[mode].stats(s, { tile: () => '', trend: () => '', matchTiles: () => '', recent: (h, title, label, d, unit = '') => { info = { label, d, unit }; return ''; } });
+  return info;
+}
+
+function viewDuel() {
+  const list = visiblePlayers(), ids = list.map((p) => p.id);
+  const head = `${topbar(tr('Statistik'))}<main class="page duel">${statsTabs()}`;
+  if (list.length < 2) return `${head}<p class="muted">${tr('Der Direktvergleich braucht zwei Spieler.')}</p></main>`;
+  S.duel = S.duel ? S.duel.filter((id) => ids.includes(id)) : topPair(S.games, ids);
+  const chips = `<div><label class="sec">${tr('Zwei Spieler antippen')}</label><div class="chips">${list.map((p) => `<button class="chip ${S.duel.includes(p.id) ? 'on' : ''}" style="--pc:${p.color}" data-a="duelPick" data-v="${p.id}">${nameHtml(p)}</button>`).join('')}</div></div>`;
+  if (S.duel.length < 2) return `${head}${chips}</main>`;
+  const [a, b] = S.duel, A1 = player(a), B1 = player(b), F = S.statsFilter;
+  const common = duelGames(S.games, a, b, S.duelBig);
+  const games = filterGames(common, F);
+  const top = `${head}${chips}
+    <div class="seg">${[[0, tr('Eins gegen eins')], [1, tr('Auch größere Runden')]].map(([v, l]) => `<button class="${Boolean(S.duelBig) === Boolean(v) ? 'on' : ''}" data-a="duelBig" data-v="${v}">${l}</button>`).join('')}</div>
+    ${filterBar(common, a, null)}`;
+  if (!games.length) return `${top}<p class="muted">${common.length ? tr('Keine Spiele in diesem Zeitraum und Modus.') : tr('{a} und {b} haben noch kein Spiel gegeneinander beendet.', { a: nameHtml(A1), b: nameHtml(B1) })}</p></main>`;
+  const r = duelRecord(games, a, b), RA = playerStats(a, games), RB = playerStats(b, games);
+  const cell = (id) => `<span class="dot" style="--pc:${player(id).color}"></span>${nameHtml(player(id))}`;
+  const heads = `<th>${cell(a)}</th><th>${cell(b)}</th>`;
+  const mean = (h) => (h.length ? h.reduce((m, e) => m + e.value, 0) / h.length : null);
+  const modes = Object.keys(MODES).filter((m) => games.some((g) => g.mode === m)).map((m) => {
+    const l = games.filter((g) => g.mode === m), w = duelRecord(l, a, b), info = valueInfo(m, RA[m]);
+    // X01, Gotcha und Cricket rechnen den Schnitt über alle Darts, wie die Einzelstatistik. Sonst Mittel der Match-Werte.
+    const val = (s) => { const v = s.avg ?? s.mpr ?? mean(s.history); return v == null ? '–' : num(v, info.d) + info.unit; };
+    return { m, n: l.length, html: `<tr><td>${esc(MODES[m].label)}</td><td>${w.a}</td><td>${w.b}</td><td class="lab">${info.label}</td><td>${val(RA[m])}</td><td>${val(RB[m])}</td></tr>` };
+  });
+  const xa = RA.x01, xb = RB.x01;
+  const x01 = xa.darts && xb.darts ? `<section><h3 class="sec">X01</h3><div class="card table-card"><table class="stable"><tr><th></th>${heads}</tr>
+    ${[[tr('3-Dart-Ø'), num(xa.avg, 2), num(xb.avg, 2)], ['First 9', num(xa.f9, 2), num(xb.f9, 2)], [tr('Checkout-Quote'), pct(xa.coRate), pct(xb.coRate)], [tr('Höchstes Finish'), xa.highOut || '–', xb.highOut || '–'],
+    ['180', xa.t180, xb.t180], ['140+', xa.t140, xb.t140], ['100+', xa.t100, xb.t100]].map(([l, u, v]) => `<tr><td class="lab">${l}</td><td>${u}</td><td>${v}</td></tr>`).join('')}</table></div></section>` : '';
+  // Verlauf: gefiltertes Spiel, sonst das meistgespielte
+  const cm = F.mode === 'all' ? [...modes].sort((u, v) => v.n - u.n)[0].m : /^\d+$/.test(F.mode) ? 'x01' : F.mode;
+  const series = duelSeries(games.filter((g) => g.mode === cm).slice(-DUEL_CHART), cm, a, b), info = valueInfo(cm, RA[cm]);
+  const chart = series.length > 1 ? `<section><h3 class="sec">${tr('Verlauf')} <small>${esc(MODES[cm].label)} · ${tr('{x} je Match', { x: info.label })}</small></h3>
+    <div class="card chart-card">${duelChart(series, [A1, B1].map((p) => ({ name: p.name, color: p.color })), { decimals: info.d, unit: info.unit })}</div></section>` : '';
+  const form = r.form.slice(-DUEL_FORM);
+  const formRow = (k, p) => `<div class="f-row" style="--pc:${p.color}"><span>${nameHtml(p)}</span>${form.map((w) => `<i class="${w === k ? 'on' : ''}">${w === k ? '✓' : ''}</i>`).join('')}</div>`;
+  const recent = [...games].reverse().slice(0, 10);
+  return `${top}
+    <section class="card duel-head"><div class="d-score"><span style="--pc:${A1.color}">${nameHtml(A1)}</span><b>${r.a} : ${r.b}</b><span style="--pc:${B1.color}">${nameHtml(B1)}</span></div>
+      <div class="d-bar" aria-hidden="true">${r.a ? `<i style="flex:${r.a};--pc:${A1.color}"></i>` : ''}${r.x ? `<i class="x" style="flex:${r.x}"></i>` : ''}${r.b ? `<i style="flex:${r.b};--pc:${B1.color}"></i>` : ''}</div></section>
+    <div class="stats">${tile(tr('Spiele'), r.n, r.x ? tr('{n} gewann jemand anders', { n: r.x }) : '')}${tile('Legs', `${r.legs.a} : ${r.legs.b}`)}
+      ${r.streak ? tile(tr('Serie'), r.streak.n, `${trn(r.streak.n, 'Sieg in Folge', 'Siege in Folge')} · ${nameHtml(r.streak.who === 'a' ? A1 : B1)}`) : ''}</div>
+    <section><h3 class="sec">${tr('Form')} <small>${tr('die letzten Spiele, das neueste rechts')}</small></h3><div class="card d-form">${formRow('a', A1)}${formRow('b', B1)}</div></section>
+    <section><h3 class="sec">${tr('Nach Spiel')}</h3><div class="card table-card"><table class="stable duel-modes"><tr><th></th><th colspan="2">${tr('Siege')}</th><th></th><th colspan="2">${tr('Werte')}</th></tr>
+      <tr><th></th>${heads}<th></th>${heads}</tr>${modes.map((x) => x.html).join('')}</table></div></section>
+    ${x01}${chart}
+    <section><h3 class="sec">${tr('Letzte Spiele')}</h3><div class="list games-list">${recent.map((g) => `<div class="row static"><span class="r-main">${gameTitle(g)}</span><span class="r-sub">${resultLine(g)}</span><span class="r-date">${day(g.finishedAt)}</span></div>`).join('')}</div></section>
+  </main>`;
+}
+const DUEL_CHART = 30, DUEL_FORM = 12;
+
+// ---------- Rekorde und Erfolge (ab 0.18.0) ----------
+// Berechnung in awards.js, hier stehen Namen und Anzeige. Bots sammeln nichts.
+const MEDAL = '<svg class="medal" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 2h4l2 6-4 1zM17 2h-4l-2 6 4 1z" opacity=".55"/><circle cx="12" cy="15" r="7"/><path class="star" d="M12 10.8l1.3 2.7 3 .4-2.2 2.1.5 3-2.6-1.4-2.6 1.4.5-3-2.2-2.1 3-.4z"/></svg>';
+const awardText = (id) => ({
+  ton: [tr('Erste 100'), tr('Eine X01-Runde mit mindestens 100 Punkten')], t140: [tr('Erste 140'), tr('Eine X01-Runde mit mindestens 140 Punkten')],
+  max: [tr('Erste 180'), tr('Drei Darts in die Triple 20')], max10: [tr('Zehnmal 180'), tr('Zehn Runden mit 180')],
+  out100: [tr('Checkout ab 100'), tr('Ein X01-Leg von mindestens 100 aus beenden')], out150: [tr('Checkout ab 150'), tr('Ein X01-Leg von mindestens 150 aus beenden')],
+  bull: [tr('Bull-Finish'), tr('Ein X01-Leg mit dem Bull beenden')],
+  avg50: [tr('Average 50'), tr('Ein X01-Match mit einem Average ab 50')], avg70: [tr('Average 70'), tr('Ein X01-Match mit einem Average ab 70')],
+  leg30: [tr('501 in 30 Darts'), tr('Ein Leg 501 mit höchstens 30 Darts gewinnen')], leg21: [tr('501 in 21 Darts'), tr('Ein Leg 501 mit höchstens 21 Darts gewinnen')], leg15: [tr('501 in 15 Darts'), tr('Ein Leg 501 mit höchstens 15 Darts gewinnen')],
+  nine: [tr('Neun Marks'), tr('Beim Cricket neun Marks in einer Runde')], shanghai: ['Shanghai', tr('Single, Double und Triple einer Zahl in einer Runde, bei Shanghai oder der JDC Challenge')],
+  ace: [tr('Hole in One'), tr('Beim Golf ein Loch mit einem Schlag')], bobs: [tr('Bob überlebt'), tr("Bob's 27 bis zum Ende spielen, ohne auszuscheiden")],
+  modes10: [tr('Vielseitig'), tr('Zehn verschiedene Spiele beendet')], modesAll: [tr('Alles gespielt'), tr('Jedes Spiel in Oche einmal beendet')],
+  win1: [tr('Erster Sieg'), tr('Ein Match gegen einen Gegner gewinnen')], win25: [tr('25 Siege'), tr('25 Matches gegen Gegner gewinnen')], win100: [tr('100 Siege'), tr('100 Matches gegen Gegner gewinnen')],
+  streak5: [tr('Fünf in Folge'), tr('Fünf Matches nacheinander gewinnen')], streak10: [tr('Zehn in Folge'), tr('Zehn Matches nacheinander gewinnen')],
+  team: [tr('Teamsieg'), tr('Ein Match im Zweierteam gewinnen')], bot50: [tr('Bot 50 besiegt'), tr('Gegen einen Bot ab Stärke 50 gewinnen')], bot80: [tr('Bot 80 besiegt'), tr('Gegen einen Bot ab Stärke 80 gewinnen')],
+  tour: [tr('Turniersieg'), tr('Ein Turnier gewinnen')], darts1k: [tr('1.000 Darts'), tr('1.000 Darts geworfen')], darts10k: [tr('10.000 Darts'), tr('10.000 Darts geworfen')],
+}[id]);
+const recInfo = {}; // Beschriftung, Stellen und Einheit der Match-Werte je Modus, einmal ausgelesen
+const infoOf = (m) => (recInfo[m] ||= valueInfo(m, playerStats('', [])[m]));
+const recLabel = (r) => ({
+  high: () => tr('Höchste Runde'), out: () => tr('Höchstes Finish'), avg: () => tr('Bester Match-Average'), leg: () => tr('Kürzestes Leg'),
+  score: () => (r.low ? tr('Wenigste Schläge') : tr('Bester Endstand')), value: () => infoOf(r.mode).label,
+}[r.kind]());
+const recValue = (r) => (r.kind === 'leg' ? r.value + tr(' Darts') : r.kind === 'avg' ? num(r.value, 2) : r.kind === 'value' ? num(r.value, infoOf(r.mode).d) + infoOf(r.mode).unit : String(r.value));
+
+function viewAwards() {
+  const list = visiblePlayers().filter((p) => !isBot(p));
+  const id = list.some((p) => p.id === S.statsFor) ? S.statsFor : list[0]?.id;
+  const head = `${topbar(tr('Statistik'))}<main class="page awards" ${id ? `style="--pc:${player(id).color}"` : ''}>${statsTabs()}`;
+  if (!id) return `${head}<p class="muted">${tr('Noch keine Spieler.')}</p></main>`;
+  const all = awards(id, S.games, S.tours), got = all.filter((w) => w.at != null).length;
+  const badge = (w) => {
+    const [name, text] = awardText(w.id), has = w.at != null, val = w.value ? Math.floor(w.value) : 0;
+    // Fortschritt nur, wo es einen Zwischenstand gibt. Bei „höchstens 21 Darts“ ist der Stand die bisher kürzeste Zahl.
+    const state = has ? day(w.at) : w.low ? (val ? tr('bisher {x}', { x: val + tr(' Darts') }) : '') : w.need > 1 && val ? tr('{a} von {b}', { a: val.toLocaleString(LOCALE), b: w.need.toLocaleString(LOCALE) }) : '';
+    return `<li class="badge-card ${has ? 'got' : ''}">${MEDAL}<div><b>${name}</b><span>${text}</span>${state ? `<small>${has ? '✓ ' : ''}${state}</small>` : ''}
+      ${!has && !w.low && w.need > 1 && val ? `<i class="prog"><i style="width:${Math.min(100, (val / w.need) * 100)}%"></i></i>` : ''}</div></li>`;
+  };
+  const best = [...records(id, S.games).values()], order = Object.keys(MODES), kinds = ['high', 'out', 'avg', 'leg'];
+  best.sort((a, b) => order.indexOf(a.mode) - order.indexOf(b.mode) || kinds.indexOf(a.kind) - kinds.indexOf(b.kind) || a.label.localeCompare(b.label, LANG, { numeric: true }));
+  return `${head}<div class="chips">${list.map((p) => `<button class="chip ${p.id === id ? 'on' : ''}" style="--pc:${p.color}" data-a="statsFor" data-v="${p.id}">${nameHtml(p)}</button>`).join('')}</div>
+    <h3 class="sec">${tr('Rekorde')} <small>${tr('eigene Bestwerte aus beendeten Spielen, je Einstellung')}</small></h3>
+    ${best.length ? `<div class="card table-card"><table class="stable rec-table">${best.map((r) => `<tr><td>${esc(r.label)}</td><td class="lab">${recLabel(r)}</td><td>${recValue(r)}</td><td class="lab">${day(r.at)}</td></tr>`).join('')}</table></div>` : `<p class="muted">${tr('Noch keine Rekorde. Sie entstehen mit dem ersten beendeten Spiel.')}</p>`}
+    <h3 class="sec">${tr('Erfolge')} <small>${tr('{a} von {b}', { a: got, b: AWARDS.length })}</small></h3>
+    ${[['x01', 'X01'], ['games', tr('Andere Spiele')], ['wins', tr('Siege und Ausdauer')]].map(([g, t]) => `<h4 class="aw-group">${t}</h4><ul class="badges">${all.filter((w) => w.group === g).map(badge).join('')}</ul>`).join('')}
+  </main>`;
+}
+// Ein Turnier kann auch ohne eigenes Spiel enden (Bots ausgespielt, ohne Spiel gewertet, Titel geteilt). Dann gibt es keine
+// Sieg-Tafel, der Erfolg kommt als Meldung.
+function withAwardToast(t, change) {
+  const games = [...S.games], tours = S.tours.map((x) => ({ ...x }));
+  change();
+  for (const id of t.playerIds) {
+    const p = S.players.find((x) => x.id === id);
+    if (!p || isBot(p)) continue;
+    for (const w of newAwards(id, S.games, S.tours, games, tours)) toast(`${p.name} · ${tr('Erfolg')}: ${awardText(w.id)[0]}`);
+  }
+}
+
+// ---------- Training (ab 0.19.0) ----------
+// Bereiche, Plan und Problemzahlen rechnet training.js, hier stehen Namen und Anzeige.
+const drillConfig = (x) => MODES[x.mode].config({ ...setupDefaults(), ...x.opts });
+const areaText = (a) => ({
+  scoring: [tr('Punkten'), tr('Punkte je Runde, bevor es ans Checken geht (X01 und Count-Up)')],
+  doubles: [tr('Doppel'), tr('Darts auf ein Doppel, die treffen (X01, 121, Checkout-Trainer, Bob’s 27, Doppel-Training)')],
+  checkout: [tr('Checkout'), tr('Reste von 41 bis 100, die du mit drei Darts checkst (X01, 121, Checkout-Trainer)')],
+  aim: [tr('Zahlen treffen'), tr('Darts, die im Feld der Zielzahl landen (Around the Clock, Nine Lives)')],
+}[a]);
+const areaVal = (a, v) => (v == null ? '–' : a === 'scoring' ? num(v, 1) : num(v * 100, 0) + (LANG === 'en' ? '%' : ' %'));
+const areaUnit = (a, n) => (a === 'scoring' ? trn(n, '1 Runde', '{n} Runden') : a === 'checkout' ? trn(n, '1 Versuch', '{n} Versuche') : trn(n, '1 Dart', '{n} Darts'));
+
+function viewTraining() {
+  const list = visiblePlayers().filter((p) => !isBot(p));
+  if (!list.some((p) => p.id === S.statsFor)) S.statsFor = list[0]?.id;
+  const id = S.statsFor;
+  if (!id) return `${topbar(tr('Training'))}<main class="page"><p class="muted">${tr('Noch keine Spieler. Leg zuerst unter „Spieler“ ein Profil an.')}</p></main>`;
+  const plan = weekPlan(id, S.games), all = Object.keys(AREAS).map((a) => progress(a, id, S.games)), weak = weakRests(id, S.games);
+  const ready = plan.done >= plan.goal;
+  const card = (x) => {
+    const cfg = drillConfig(x), full = x.done >= x.goal;
+    const why = x.level == null ? tr('Hier fehlen noch Werte. Die Übung liefert die ersten.')
+      : `${x.weakest ? tr('Dein schwächster Bereich') + ': ' : ''}${areaVal(x.area, x.value)}, ${tr('etwa wie ein Bot der Stärke {n}', { n: x.level })}`;
+    return `<article class="card drill ${full ? 'full' : ''}"><div class="dr-head"><h3>${areaText(x.area)[0]}</h3><span class="dr-count">${full ? '✓ ' : ''}${x.done}/${x.goal}</span></div>
+      <p class="muted small">${why}</p><p><b>${esc(MODES[x.mode].label)}</b> <small>${esc(RULES[x.mode].subtitle(cfg))}</small></p>
+      <div class="btn-row"><button class="btn ${full ? '' : 'primary'}" data-a="startDrill" data-v="${x.area}">${tr('Übung starten')}</button><button class="btn" data-a="help" data-v="${x.mode}">${tr('Regeln')}</button></div></article>`;
+  };
+  const verdict = (x) => (x.value == null ? tr('Noch {n} bis zum ersten Wert', { n: areaUnit(x.area, x.need - x.used) })
+    : x.trend == null ? tr('Der Vergleich kommt mit mehr Würfen')
+      : `${{ 1: `<b class="up">▲ ${tr('besser')}</b>`, 0: `<b>${tr('kein klarer Unterschied')}</b>`, '-1': `<b class="down">▼ ${tr('schlechter')}</b>` }[x.trend]} · ${tr('davor {x}', { x: areaVal(x.area, x.prev) })}`);
+  const prog = (x) => {
+    const k = x.area === 'scoring' ? 1 : 100, pts = x.points.slice(-TRAIN_CHART).map((e) => ({ ...e, value: e.value * k }));
+    return `<article class="card area"><div class="dr-head"><h3>${areaText(x.area)[0]}</h3><span class="dr-val">${areaVal(x.area, x.value)}</span></div>
+      <p class="muted small">${areaText(x.area)[1]}</p>
+      <p class="small">${verdict(x)}${x.value == null ? '' : ` <small>${tr('letzte {x}', { x: areaUnit(x.area, x.used) })}</small>`}</p>
+      ${pts.length > 1 ? lineChart(pts, rolling(pts.map((e) => e.value), 5), { decimals: x.area === 'scoring' ? 1 : 0, window: 5, per: 'game' }) : ''}</article>`;
+  };
+  return `${topbar(tr('Training'))}<main class="page training" style="--pc:${player(id).color}">
+    <div class="chips">${list.map((p) => `<button class="chip ${p.id === id ? 'on' : ''}" style="--pc:${p.color}" data-a="statsFor" data-v="${p.id}">${nameHtml(p)}</button>`).join('')}</div>
+    <section><h3 class="sec">${tr('Diese Woche')} <small>${tr('{a} von {n} Übungen', { a: plan.done, n: plan.goal })}</small></h3>
+      ${ready ? `<p>${tr('Geschafft! Am Montag kommt der nächste Plan.')}</p>` : ''}
+      <div class="drills">${plan.items.map(card).join('')}</div>
+      <p class="muted small">${tr('Der Plan gilt bis Sonntag und beruht auf deinen Spielen bis zum letzten Sonntag. Die Bot-Stärke ist eine Schätzung, mit der sich die Bereiche vergleichen lassen.')}</p></section>
+    <section><h3 class="sec">${tr('Deine Problemzahlen')} <small>${tr('Reste, die du seltener checkst als andere der gleichen Stufe')}</small></h3>
+      ${weak.length ? `<div class="weak">${['easy', 'mid', 'hard'].map((b) => [b, weak.filter((x) => x.band === b).slice(0, 6)]).filter(([, l]) => l.length).map(([b, l]) => `<div><h4>${{ easy: '2–40', mid: '41–100', hard: '101–170' }[b]}</h4><div class="weak-l">${l.map((x) => `<span class="weak-n"><b>${x.rest}</b><small>${tr('{a} von {b}', { a: x.hits, b: x.tries })}</small></span>`).join('')}</div></div>`).join('')}</div>`
+    : `<p class="muted">${tr('Noch keine. Oche braucht je Rest mindestens drei Versuche, aus X01 mit Double Out, 121 oder dem Checkout-Trainer.')}</p>`}</section>
+    <section><h3 class="sec">${tr('Fortschritt')} <small>${tr('aktueller Wert gegen die Würfe davor')}</small></h3><div class="drills">${all.map(prog).join('')}</div></section>
+  </main>`;
+}
+const TRAIN_CHART = 40;
+
 function viewStats() {
+  if (S.statsTab === 'duel') return viewDuel();
+  if (S.statsTab === 'awards') return viewAwards();
   const list = visiblePlayers();
   if (!S.statsFor || !list.some((p) => p.id === S.statsFor)) S.statsFor = list[0]?.id;
   if (!S.statsFor) return `${topbar(tr('Statistik'))}<main class="page"><p class="muted">${tr('Noch keine Spieler.')}</p></main>`;
   const F = S.statsFilter;
   const playerGames = S.games.filter((g) => g.playerIds.includes(S.statsFor));
-  const games = filterGames(playerGames, F);
+  const games = filterGames(playerGames, F, undefined, S.statsFor);
   const head = `${topbar(tr('Statistik'))}<main class="page" style="--pc:${player(S.statsFor).color}">
+    ${statsTabs()}
     <div class="chips">${list.map((p) => `<button class="chip ${p.id === S.statsFor ? 'on' : ''}" style="--pc:${p.color}" data-a="statsFor" data-v="${p.id}">${nameHtml(p)}</button>`).join('')}</div>
     ${filterBar(playerGames)}`;
   if (!games.some((g) => hasPlay(g, S.statsFor))) {
@@ -538,12 +874,12 @@ function archiveCard() {
 // Einträge, die die Prüfung (db.js) oder das Nachspielen nicht bestehen. Nur Zahl und Ausweg, keine Inhalte:
 // Was hier liegt, ist ungeprüft und gehört nicht ins HTML.
 function brokenCard() {
-  const g = S.broken.games.length, p = S.broken.players.length;
-  if (!g && !p) return '';
-  const what = [g ? trn(g, '1 Spiel', '{n} Spiele') : '', p ? trn(p, '1 Profil', '{n} Profile') : ''].filter(Boolean).join(tr(' und '));
+  const g = S.broken.games.length, p = S.broken.players.length, t = S.broken.tours.length;
+  if (!g && !p && !t) return '';
+  const what = [g ? trn(g, '1 Spiel', '{n} Spiele') : '', p ? trn(p, '1 Profil', '{n} Profile') : '', t ? trn(t, '1 Turnier', '{n} Turniere') : ''].filter(Boolean).join(tr(' und '));
   return `<section class="card">
       <h3>${tr('Nicht lesbare Einträge')}</h3>
-      <p>${g + p === 1 ? tr('{x} lässt sich mit dieser Version nicht lesen. Die App überspringt den Eintrag, damit alles andere läuft.', { x: what }) : tr('{x} lassen sich mit dieser Version nicht lesen. Die App überspringt sie, damit alles andere läuft.', { x: what })}</p>
+      <p>${g + p + t === 1 ? tr('{x} lässt sich mit dieser Version nicht lesen. Die App überspringt den Eintrag, damit alles andere läuft.', { x: what }) : tr('{x} lassen sich mit dieser Version nicht lesen. Die App überspringt sie, damit alles andere läuft.', { x: what })}</p>
       <p class="muted">${tr('Die Einträge liegen weiter im Speicher und stehen in jeder Sicherung. Lag es an der App, erscheinen sie nach einem Update von selbst wieder.')}</p>
       <div class="btn-row"><button class="btn danger" data-a="dropBroken">${tr('Endgültig entfernen')}</button></div>
     </section>`;
@@ -581,7 +917,7 @@ function viewData() {
     ${storageCard}
     <section class="card danger-zone">
       <h3>${tr('Zurücksetzen')}</h3>
-      <p>${tr('Löscht alle Spieler, Spiele und Einstellungen auf diesem Tablet. Danach startet Oche wie neu installiert. Eine Sicherung, die du danach importierst, holt alles zurück.')}</p>
+      <p>${tr('Löscht alle Spieler, Spiele, Turniere und Einstellungen auf diesem Tablet. Danach startet Oche wie neu installiert. Eine Sicherung, die du danach importierst, holt alles zurück.')}</p>
       <div class="btn-row"><button class="btn danger" data-a="reset">${tr('Alles zurücksetzen')}</button></div>
     </section>
     <footer class="foot">Oche ${APP_VERSION} · Build ${BUILD}</footer>
@@ -594,19 +930,21 @@ function recompute() { S.st = replay(S.game); }
 // Übernimmt den frisch berechneten Stand (S.st) ins Spiel, zeichnet und speichert.
 // Wer die Dartliste ändert, rechnet vorher neu: addEntry beim Wurf, recompute beim Zurücknehmen.
 function saveGame() {
-  const g = S.game;
+  settleGame(S.game, S.st);
+  persist('games', S.game);
+  render();
+}
+function settleGame(g, st) {
   g.updatedAt = Date.now();
-  if (S.st.finished) {
+  if (st.finished) {
     g.status = 'finished';
-    g.winnerId = sideIds(g, S.st.winner)[0]; // Teams: erstes Mitglied der Siegerseite (isWinner in ui.js)
+    g.winnerId = sideIds(g, st.winner)[0]; // Teams: erstes Mitglied der Siegerseite (isWinner in ui.js)
     g.finishedAt = g.finishedAt || Date.now();
   } else {
     g.status = 'active';
     g.winnerId = null;
     g.finishedAt = null;
   }
-  persist('games', g);
-  render();
 }
 
 // Ereignis des letzten Darts oder der letzten Aufnahme als Flash. Gilt für Darts und für „Fertig".
@@ -640,6 +978,9 @@ function announceFlash(fl) {
       innings: [tr('ALLE WICKETS WEG'), 'max msg'],
       ball: [tr('AM BALL'), 'ton msg'],
       goal: [tr('TOR'), 'max'],
+      razed: [`−${trn(de.info.razed, '1 STEIN', '{n} STEINE')}${de.info.victim >= 0 ? ' ' + name(de.info.victim) : ''}`, 'bust msg'],
+      ace: [tr('ASS'), 'max'],
+      fault: [tr('DOPPELFEHLER'), 'bust msg'],
       foul: [`FOUL +${de.info.foul}${de.info.foulTo >= 0 ? ' ' + name(de.info.foulTo) : ''}`, 'bust msg'],
     }[de.type];
     if (msg && !(de.type === 'match' && ev)) return fl(...msg);
@@ -653,6 +994,12 @@ function announceFlash(fl) {
   if (ev.type === 'out') return fl(tr('{x} raus', { x: name(ev.turn.p) }), 'bust msg');
   if (ev.type === 'halved') return fl(tr('HALBIERT'), 'bust msg');
   if (ev.type === 'back') return fl(tr('ZURÜCK'), 'bust msg');
+  if (ev.type === 'frozen') return fl(tr('EINGEFROREN'), 'bust msg');
+  // Tennis: turn.pointTo ist die Seite, die den Punkt bekam. Ass und Doppelfehler meldet schon der Dart.
+  if (ev.type === 'point') return fl(tr('Punkt für {x}', { x: name(ev.turn.pointTo) }), 'ton msg');
+  if (ev.type === 'game') return fl(tr('Spiel für {x}', { x: name(ev.turn.pointTo) }), 'max msg');
+  if (ev.type === 'deuce') return fl(tr('EINSTAND'), 'ton msg');
+  if (ev.type === 'again') return fl(tr('NOCH EINMAL'), 'ton msg');
   if (ev.type === 'swap') return fl(tr('ROLLENTAUSCH'), 'ton msg');
   if (ev.type === 'turn' && S.st.rule.id === 'x01') {
     if (ev.turn.points === 180) fl('180', 'max');
@@ -696,7 +1043,14 @@ function throwDart(s, mOverride, byBot = false, botRing = null) {
   announce();
 }
 
-function startGame(mode, config, playerIds) {
+function startGame(mode, config, playerIds, link = {}) {
+  const g = newGame(mode, config, playerIds, link);
+  S.games.push(g);
+  persist('games', g);
+  openGame(g);
+}
+// link: Turnierspiel { tour, tmatch }
+function newGame(mode, config, playerIds, link = {}) {
   const now = Date.now();
   // Bot-Stärke je Spieler für dieses Spiel festhalten (null = Mensch). Revanche rechnet neu (Reihenfolge, Anpassen).
   const levels = playerIds.map((id) => { const pl = player(id); return pl.bot ? startLevel(pl, playerIds) : null; });
@@ -706,15 +1060,32 @@ function startGame(mode, config, playerIds) {
   // Erst die modusspezifische Vorbereitung, dann seed und Zufallswerte des ersten Legs (engine.js, draw)
   const prepare = MODES[mode].prepare;
   const n = sideCount({ config, playerIds }); // Zufallswerte je Seite (Killer-Zahlen), nicht je Spieler
-  const cfg = prepareConfig(mode, prepare ? prepare(config, n) : config, n);
-  const g = { id: uid(), mode, config: cfg, playerIds, darts: [], status: 'active', winnerId: null, createdAt: now, updatedAt: now, finishedAt: null };
+  const cfg = prepareConfig(mode, prepare ? prepare(config, n, playerIds) : config, n);
+  return { id: uid(), mode, config: cfg, playerIds, ...link, darts: [], status: 'active', winnerId: null, createdAt: now, updatedAt: now, finishedAt: null };
+}
+
+// Spiel zwischen zwei Bots ohne Zuschauen ausspielen (Turnier). Der Stand läuft über step mit, ein Replay je Dart
+// wäre quadratisch. Kommt das Spiel nach BOT_CAP Einträgen nicht zum Ende, wird nichts gespeichert.
+const BOT_CAP = 20000;
+function playOut(mode, config, playerIds, link) {
+  const g = newGame(mode, config, playerIds, link);
+  const st = replay(g);
+  while (!st.finished && g.darts.length < BOT_CAP) {
+    const lvl = clampLevel(g.config.botLevels[st.who]);
+    const { s, m, r, call, stop } = botEntry(st, lvl, { canStop: canStop(st) });
+    const e = stop ? { s: 0, m: 0, stop: true, t: Date.now() } : { s, m, ...(r ? { r } : {}), ...(call != null ? { call } : {}), t: Date.now() };
+    g.darts.push(e);
+    step(st, e);
+  }
+  if (!st.finished) { toast(tr('Die Bots wurden nicht fertig. Schau dem Spiel zu oder werte es ohne Spiel.')); return; }
+  settleGame(g, st);
   S.games.push(g);
   persist('games', g);
-  openGame(g);
 }
 
 function openGame(g) {
   S.game = g;
+  S.coHint = null;
   S.call = null;
   S.botPaused = false;
   S.overlaySeen = g.darts.length;
@@ -828,6 +1199,12 @@ function persist(store, obj) {
   db.put(store, obj).catch((e) => toast(tr('Speichern fehlgeschlagen: {x}', { x: e.message })));
 }
 
+function saveTour(t, change) {
+  Object.assign(t, change, { updatedAt: Date.now() });
+  persist('tours', t);
+  render();
+}
+
 // Umkehrbares Kennzeichen (archived, excluded). Das neue updatedAt sorgt dafür, dass der Import-Merge diesen
 // Stand gegen jede ältere Sicherung behält. Archivieren und Ausnehmen laufen beide hierüber.
 function setFlag(store, obj, key, on) {
@@ -895,6 +1272,12 @@ const A = {
   pickEditColor: (c) => { S.editColor = c; document.querySelectorAll('dialog .sw').forEach((b) => b.classList.toggle('on', b.dataset.v === c)); },
   setup: (v, el) => { const k = el.dataset.k; S.setup[k] = isNaN(v) ? v : Number(v); saveSetup(); render(); },
   step: (v, el) => { const k = el.dataset.k; S.setup[k] += Number(v); saveSetup(); render(); },
+  hcStep: (v, el) => {
+    const s = S.setup, team = S.view !== 'tourSetup' && teamsOn(s), { spec, sides: l } = hcValues(s, s.players, team), x = l.find((y) => y.key === el.dataset.k);
+    const k = hcKey(s.mode, spec);
+    s.hcVals = { ...s.hcVals, [k]: { ...s.hcVals?.[k], [x.key]: clampHandicap(spec, x.value + Number(v) * spec.step) } };
+    saveSetup(); render();
+  },
   help: (mode) => showHelp(mode),
   // Shooting Gallery, eigene Ziele: Ziffernfeld. S.gaInput ist die laufende Eingabe, nur im Arbeitsspeicher.
   gaKey: (k) => {
@@ -938,7 +1321,7 @@ const A = {
   // Profil ohne Spiele: löschen. Gelöscht wird über einen Lösch-Vermerk, damit eine ältere Sicherung es nicht zurückbringt.
   removePlayer: async (id) => {
     const p = player(id);
-    const used = S.games.some((g) => g.playerIds.includes(id));
+    const used = [...S.games, ...S.tours].some((g) => g.playerIds.includes(id));
     const r = await dialog({
       title: used ? tr('{x} archivieren?', { x: p.name }) : tr('{x} löschen?', { x: p.name }),
       text: used ? tr('Das Profil verschwindet aus Spielerauswahl und Statistik. Alle Spiele bleiben erhalten, auch in der Statistik der Mitspieler. Unter „Daten“ im Archiv holst du es jederzeit zurück.') : tr('Das Profil hat keine Spiele und wird gelöscht.'),
@@ -986,15 +1369,97 @@ const A = {
     const s = S.setup;
     const cfg = { ...MODES[s.mode].config(s), legs: s.legs, sets: s.sets };
     if (teamsOn(s)) cfg.team = teamOf(s.players.length);
+    const hc = hcFor(s, s.players, teamsOn(s));
+    if (hc) cfg.handicap = hc;
     startGame(s.mode, cfg, [...s.players]);
+  },
+  // ---------- Turnier (ab 0.17.0) ----------
+  // Übung aus dem Trainingsplan: mit den Einstellungen des Plans, allein, ein Leg. Die Auswahl unter „Neues Spiel“ bleibt, wie sie ist.
+  startDrill: (area) => {
+    const id = S.statsFor, x = weekPlan(id, S.games).items.find((i) => i.area === area);
+    startGame(x.mode, { ...drillConfig(x), legs: 1, sets: 1 }, [id]);
+    S.planGame = S.game.id;
+  },
+  openTour: (id) => { S.tourId = id; A.nav('tour'); },
+  startTour: () => {
+    const s = S.setup, now = Date.now(), ko = s.tFormat === 'ko';
+    const t = {
+      id: uid(), name: s.tName.trim(), format: ko ? 'ko' : 'rr', mode: s.mode, config: { ...MODES[s.mode].config(s), legs: s.legs, sets: s.sets },
+      playerIds: ko && s.tDraw === 'order' ? [...s.players] : shuffle(s.players),
+      double: !ko && Number(s.tDouble) === 1, third: ko && Number(s.tThird) === 1, walkovers: [], shared: false, createdAt: now, updatedAt: now,
+    };
+    const hc = hcFor(s, t.playerIds, false);
+    if (hc) t.handicap = hc;
+    S.tours.push(t);
+    persist('tours', t);
+    s.tName = '';
+    saveSetup();
+    A.openTour(t.id);
+  },
+  tourMatch: async (key) => {
+    const t = S.tours.find((x) => x.id === S.tourId);
+    const m = tourState(t, S.games).matches.find((x) => x.key === key);
+    if (m.status === 'running') return openGame(m.game);
+    const a = player(m.a), b = player(m.b), title = `${a.name} – ${b.name}`;
+    const cancel = { label: tr('Abbrechen'), value: 'x' };
+    const walkover = (winner) => {
+      const next = withWalkover(t, S.games, key, winner);
+      if (!next) { toast(tr('Das geht nicht mehr: Ein späteres Spiel hat schon begonnen.')); return; }
+      withAwardToast(t, () => saveTour(t, { walkovers: next }));
+    };
+    if (m.wo) {
+      const r = await dialog({ title, text: tr('Ohne Spiel als Sieg für {x} gewertet.', { x: esc(player(m.winner).name) }), buttons: [cancel, { label: tr('Wertung zurücknehmen'), value: 'ok', primary: true }] });
+      if (r.btn === 'ok') walkover(null);
+      return;
+    }
+    if (m.status !== 'open') return;
+    const bots = isBot(a) && isBot(b);
+    const r = await dialog({
+      title, text: bots ? tr('Zwei Bots: Schau zu oder lass das Spiel sofort ausspielen.') : tr('Wer wirft an? Vorgesehen ist {x}.', { x: esc(a.name) }),
+      buttons: [cancel, { label: tr('Ohne Spiel werten'), value: 'wo' }, ...(bots ? [{ label: tr('Zuschauen'), value: 'a' }, { label: tr('Sofort ausspielen'), value: 'sim', primary: true }]
+        : [{ label: tr('Anwurf {x}', { x: b.name }), value: 'b' }, { label: tr('Anwurf {x}', { x: a.name }), value: 'a', primary: true }])],
+    });
+    const link = { tour: t.id, tmatch: key };
+    // Handicap des Turniers gilt je Spieler, im Spiel je Seite in Wurfreihenfolge
+    const cfgFor = (ids) => (t.handicap ? { ...t.config, handicap: ids.map((id) => t.handicap[t.playerIds.indexOf(id)]) } : t.config);
+    if (r.btn === 'a') startGame(t.mode, cfgFor([m.a, m.b]), [m.a, m.b], link);
+    if (r.btn === 'b') startGame(t.mode, cfgFor([m.b, m.a]), [m.b, m.a], link);
+    if (r.btn === 'sim') { withAwardToast(t, () => playOut(t.mode, cfgFor([m.a, m.b]), [m.a, m.b], link)); render(); }
+    if (r.btn === 'wo') {
+      const w = await dialog({ title: tr('Ohne Spiel werten'), text: tr('Wer bekommt den Sieg? Die Wertung lässt sich zurücknehmen und zählt nicht in der Statistik.'), buttons: [cancel, { label: a.name, value: 'a' }, { label: b.name, value: 'b' }] });
+      if (w.btn === 'a') walkover(m.a);
+      if (w.btn === 'b') walkover(m.b);
+    }
+  },
+  tourShare: (v) => {
+    const t = S.tours.find((x) => x.id === S.tourId);
+    // Hat das Stechen schon begonnen, bleiben seine Spiele in Ergebnissen und Statistik, für das Turnier zählen sie nicht
+    withAwardToast(t, () => saveTour(t, { shared: v === '1' }));
+  },
+  renameTour: async () => {
+    const t = S.tours.find((x) => x.id === S.tourId);
+    const r = await dialog({ title: tr('Turnier umbenennen'), input: t.name || tourName(t), buttons: [{ label: tr('Abbrechen'), value: 'x' }, { label: tr('Speichern'), value: 'ok', primary: true }] });
+    if (r.btn === 'ok') saveTour(t, { name: r.value });
+  },
+  // Lösch-Vermerk wie bei Spielen. Die gespielten Begegnungen bleiben als normale Spiele erhalten.
+  deleteTour: async () => {
+    const t = S.tours.find((x) => x.id === S.tourId);
+    const r = await dialog({ title: tr('Turnier löschen?'), text: tr('Spielplan und Tabelle verschwinden. Die gespielten Spiele bleiben in Ergebnissen und Statistik.'), buttons: [{ label: tr('Abbrechen'), value: 'x' }, { label: tr('Löschen'), value: 'ok', danger: true }] });
+    if (r.btn !== 'ok') return;
+    S.tours = S.tours.filter((x) => x !== t);
+    db.remove('tours', t.id).catch((e) => toast(tr('Löschen fehlgeschlagen: {x}', { x: e.message })));
+    A.nav('tours');
   },
   // Revanche: nächster Spieler wirft an. startGame vergibt einen neuen seed, Zufallswerte werden neu ausgelost.
   rematch: () => {
     const g = S.game;
-    startGame(g.mode, { ...g.config }, [...g.playerIds.slice(1), g.playerIds[0]]);
+    const plan = S.planGame === g.id;
+    startGame(g.mode, { ...g.config, ...(hasHandicap(g) ? { handicap: rotateHandicap(g.config.handicap) } : {}) }, [...g.playerIds.slice(1), g.playerIds[0]]);
+    if (plan) S.planGame = S.game.id;
   },
   mult: (v) => { S.mult = S.mult === Number(v) ? 1 : Number(v); S.small = false; render(); },
   small: () => { S.small = !S.small; if (S.small) S.mult = 1; render(); },
+  coHint: (v) => { S.coHint = v === '1'; render(); },
   // Snooker „Mit Ansage“: Farbe vor dem Dart ansagen. Nochmal tippen hebt die Ansage auf.
   snCall: (v) => { S.call = S.call === Number(v) ? null : Number(v); render(); },
   dart: (v) => throwDart(Number(v)),
@@ -1038,16 +1503,21 @@ const A = {
       title: tr('Spiel'), text: tr('Das Spiel ist nach jedem Dart gespeichert und lässt sich jederzeit fortsetzen.'),
       buttons: [{ label: tr('Spiel löschen'), value: 'del', danger: true }, { label: tr('Regeln'), value: 'help' }, { label: tr('Weiterspielen'), value: 'x' }, { label: tr('Pause'), value: 'home', primary: true }],
     });
-    if (r.btn === 'home') A.nav('home');
-    if (r.btn === 'help') showHelp(S.game.mode, S.game.config);
+    if (r.btn === 'home') { if (tourOf(S.game)) A.openTour(S.game.tour); else A.nav('home'); }
+    if (r.btn === 'help') showHelp(S.game.mode, S.game.config, S.game);
     if (r.btn === 'del') {
       const c = await dialog({ title: tr('Spiel wirklich löschen?'), text: tr('Alle Würfe dieses Spiels verschwinden auch aus der Statistik.'), buttons: [{ label: tr('Abbrechen'), value: 'x' }, { label: tr('Löschen'), value: 'ok', danger: true }] });
       if (c.btn !== 'ok') return;
       await db.remove('games', S.game.id);
       S.games = S.games.filter((g) => g.id !== S.game.id);
-      S.game = null; A.nav('home');
+      const back = tourOf(S.game);
+      S.game = null;
+      if (back) A.openTour(back.id); else A.nav('home');
     }
   },
+  statsTab: (v) => { S.statsTab = v; render(); window.scrollTo(0, 0); },
+  duelPick: (id) => { S.duel = S.duel.includes(id) ? S.duel.filter((x) => x !== id) : [...S.duel, id].slice(-2); render(); },
+  duelBig: (v) => { S.duelBig = v === '1'; render(); },
   statsFor: (id) => { S.statsFor = id; S.heatSel = null; S.allGames = false; render(); },
   statsRange: (v) => {
     const F = S.statsFilter;
@@ -1058,7 +1528,7 @@ const A = {
   heatPick: (v) => { S.heatSel = v; render(); },
   // Nicht lesbare Einträge endgültig entfernen: Lösch-Vermerk je Eintrag, wie jedes andere Löschen.
   dropBroken: async () => {
-    const n = S.broken.games.length + S.broken.players.length;
+    const n = S.broken.games.length + S.broken.players.length + S.broken.tours.length;
     const r = await dialog({
       title: trn(n, 'Eintrag endgültig entfernen?', '{n} Einträge endgültig entfernen?'),
       text: tr('Zieh vorher eine Sicherung, wenn du die Einträge noch untersuchen lassen willst. Das Entfernen lässt sich nicht rückgängig machen.'),
@@ -1066,8 +1536,8 @@ const A = {
     });
     if (r.btn !== 'ok') return;
     try {
-      for (const store of ['players', 'games']) for (const x of S.broken[store]) await db.remove(store, x.id);
-      S.broken = { players: [], games: [] };
+      for (const store of ['players', 'games', 'tours']) for (const x of S.broken[store]) await db.remove(store, x.id);
+      S.broken = { players: [], games: [], tours: [] };
       toast(tr('Entfernt.'));
     } catch (e) { toast(tr('Entfernen fehlgeschlagen: {x}', { x: e.message })); }
     render();
@@ -1079,7 +1549,7 @@ const A = {
   reset: async () => {
     const r = await dialog({
       title: tr('Alles zurücksetzen?'),
-      text: tr('{p} Spieler und {g} Spiele werden gelöscht, dazu alle Einstellungen. Sichere vorher, wenn du die Daten behalten willst.', { p: S.players.length, g: S.games.length }),
+      text: tr('{p} Spieler und {g} Spiele werden gelöscht, dazu alle Turniere und Einstellungen. Sichere vorher, wenn du die Daten behalten willst.', { p: S.players.length, g: S.games.length }),
       buttons: [{ label: tr('Abbrechen'), value: 'x' }, { label: tr('Teilen'), value: 'share' }, { label: tr('Als Datei'), value: 'file' }, { label: tr('Ohne Sicherung weiter'), value: 'go', danger: true }],
     });
     if (!['share', 'file', 'go'].includes(r.btn)) return;
@@ -1096,8 +1566,8 @@ const A = {
     try {
       await db.resetAll();
       for (const k of LOCAL_KEYS) { try { localStorage.removeItem(k); } catch { /* nur Komfort */ } }
-      Object.assign(S, { game: null, st: null, statsFor: null, heatSel: null, allGames: false, allResults: false });
-      S.setup = loadSetup();
+      Object.assign(S, { game: null, st: null, statsFor: null, heatSel: null, allGames: false, allResults: false, tourId: null, statsTab: 'player', duel: null, duelBig: false });
+      loadSetups();
       S.statsFilter = loadStatsFilter();
       S.prefs = loadPrefs();
       await loadAll();
@@ -1140,10 +1610,11 @@ document.addEventListener('submit', async (e) => {
 
 // Regler der Bot-Stärke: Anzeige mitführen, ohne neu zu zeichnen (sonst risse das Ziehen ab)
 document.addEventListener('input', (e) => {
+  if (e.target.dataset.input === 'tourName') { S.setup.tName = e.target.value; saveSetup(); return; }
   if (e.target.dataset.input !== 'botLevel') return;
   const v = clampLevel(e.target.value), box = e.target.closest('form, .dlg');
   box.querySelector('[data-out="level"]').textContent = v;
-  box.querySelector('[data-out="avg"]').textContent = `Average ≈ ${Math.round(avgFor(v))}`;
+  box.querySelector('[data-out="avg"]').textContent = `${tr('Average')} ≈ ${Math.round(avgFor(v))}`;
   if (e.target.closest('.add-bot')) S.newBotLevel = v;
 });
 
@@ -1163,7 +1634,7 @@ document.addEventListener('change', async (e) => {
     const counts = await db.importAll(JSON.parse(await file.text()));
     await loadAll();
     render();
-    dialog({ title: tr('Import abgeschlossen'), text: [tr('{p} Spieler und {g} Spiele übernommen oder aktualisiert.', { p: counts.players, g: counts.games }), counts.removed ? trn(counts.removed, '1 gelöschter Eintrag entfernt.', '{n} gelöschte Einträge entfernt.') : '', counts.skipped ? trn(counts.skipped, '1 Eintrag war nicht lesbar und wurde übersprungen.', '{n} Einträge waren nicht lesbar und wurden übersprungen.') : ''].filter(Boolean).join(' ') });
+    dialog({ title: tr('Import abgeschlossen'), text: [tr('{p} Spieler und {g} Spiele übernommen oder aktualisiert.', { p: counts.players, g: counts.games }), counts.tours ? trn(counts.tours, '1 Turnier übernommen.', '{n} Turniere übernommen.') : '', counts.removed ? trn(counts.removed, '1 gelöschter Eintrag entfernt.', '{n} gelöschte Einträge entfernt.') : '', counts.skipped ? trn(counts.skipped, '1 Eintrag war nicht lesbar und wurde übersprungen.', '{n} Einträge waren nicht lesbar und wurden übersprungen.') : ''].filter(Boolean).join(' ') });
   } catch (err) {
     dialog({ title: tr('Import fehlgeschlagen'), text: esc(err.message) });
   }
@@ -1184,10 +1655,11 @@ document.addEventListener('visibilitychange', () => { if (document.visibilitySta
 // Der Rest wird übersprungen und unter „Daten" gemeldet. Damit gilt für alles in S.players und S.games,
 // dass id, Farbe und config-Werte nur harmlose Zeichen enthalten. Die Ansichten verlassen sich darauf.
 async function loadAll() {
-  const [players, games] = await Promise.all([db.getLive('players'), db.getLive('games')]);
+  const [players, games, tours] = await Promise.all(['players', 'games', 'tours'].map(db.getLive));
   S.players = players.filter(db.validPlayer);
   S.games = games.filter(db.validGame);
-  S.broken = { players: players.filter((p) => !db.validPlayer(p)), games: games.filter((g) => !db.validGame(g)) };
+  S.tours = tours.filter(db.validTour);
+  S.broken = { players: players.filter((p) => !db.validPlayer(p)), games: games.filter((g) => !db.validGame(g)), tours: tours.filter((t) => !db.validTour(t)) };
   S.newColor = nextColor();
   S.newBotColor = nextColor();
   S.lastExport = (await db.getMeta('lastExport')) || null;
@@ -1195,7 +1667,7 @@ async function loadAll() {
 
 async function boot() {
   document.documentElement.lang = LANG;
-  S.setup = loadSetup();
+  loadSetups();
   S.prefs = loadPrefs();
   S.statsFilter = loadStatsFilter();
   try {
@@ -1205,7 +1677,8 @@ async function boot() {
     return;
   }
   render(true);
-  const unread = S.broken.games.length + S.broken.players.length;
+  try { sessionStorage.removeItem('oche.retry'); } catch { /* Zähler aus index.html, nur Komfort */ }
+  const unread = S.broken.games.length + S.broken.players.length + S.broken.tours.length;
   if (unread) toast(trn(unread, '1 Eintrag lässt sich nicht lesen und wird übersprungen. Mehr unter „Daten“.', '{n} Einträge lassen sich nicht lesen und werden übersprungen. Mehr unter „Daten“.'));
   S.persisted = await db.requestPersistence().catch(() => null);
 

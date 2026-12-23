@@ -40,10 +40,12 @@ const TEAM_NOTES_EN = {
   follow: `${LAST_EN} An extra round is thrown by the same player.`,
   scram: `${TWO_EN} Both partners have the same role.`,
   ttt: TWO_EN,
+  tennis: `${TWO_EN} Partners take turns, on serve and on return.`,
   engcricket: `${TWO_EN} Both partners have the same role. If a Bowler takes the last wicket, their partner bats first.`,
   hare: 'Two to four teams. One team is the hare together.',
   snooker: 'As long as your break lasts, you keep throwing. After that it is the other team’s turn.',
   c121: ATTEMPT_EN,
+  cotrain: 'One player throws each task alone, then the partner gets the next finish. The rate therefore counts for each player separately.',
   gallery: ATTEMPT_EN,
   jdc: 'You play the exercise together. The app only shows the grade in singles games.',
 };
@@ -151,7 +153,7 @@ export const HELP_EN = {
     opts: {
       goGoal: 'The score you have to hit exactly.',
       goOver: 'Bust: the round does not count, you are back on the score before. An opponent you already sent to 0 in this round stays at 0. Bounce back: whatever you are over is taken off the goal and you keep throwing.',
-      goOut: 'Any: any dart may finish. Double: the last dart must be a double.',
+      goOut: 'Any: any dart may finish. Double: the last dart must be a double. If that leaves you just 1 point short, it is a bust with the "Bust" setting, because no double scores 1.',
     },
     example: 'You have 120, your opponent 140. You hit 20: Gotcha, they drop to 0.',
   },
@@ -162,7 +164,7 @@ export const HELP_EN = {
     win: 'Whoever closes everything first wins. With points you also need at least as many points as every opponent.',
     opts: {
       mmDt: 'Yes: with double and treble ring. No: only 20 down to 12 and the Bull.',
-      mmOrder: 'Any: you close the numbers in any order. In order: first 20, then 19 and so on down to the Bull. Hits on later numbers do not count before that.',
+      mmOrder: 'Any: you close the numbers in any order. In order: first 20, then 19 and so on down to the Bull. Hits on later numbers do not count before that. With points, extra hits on numbers you have already closed keep scoring.',
       mmPoints: 'None: only closing counts. Like Cricket: surplus hits on a closed number score points as long as an opponent still has it open. On the double and treble ring the dart’s value counts, D5 gives 10. If you have already closed the number and the double or treble ring, the dart scores where an opponent is still open.',
     },
     example: 'You have two marks on the 20 and hit D20. One mark closes the 20, the second is lost. If the 20 is already closed, D20 counts as a double.',
@@ -331,6 +333,25 @@ export const HELP_EN = {
     },
     example: 'You hit the Bull and have the ball. With your second dart you hit D20: 1–0. The third lands in the 5 and does not count.',
   },
+  castle: {
+    goal: 'Be the first to build your castle of 15 bricks.',
+    turn: 'At the start of every leg everyone gets a number drawn at random. Three darts per round: on your own number you build, on the others’ numbers you knock down. The keypad shows every number in its owner’s colour.',
+    score: 'A single is 1 brick, a double 2, a treble 3. If you hit someone else’s number, they lose just as many bricks, but never more than they have. Other numbers do not count. Nobody is knocked out.',
+    win: 'Whoever first has the chosen number of bricks wins at once.',
+    opts: { caGoal: 'How many bricks you need to win. The source says 15, with 10 it is quicker.' },
+    example: 'You have the 8 and hit T8 and 8: four bricks. Your third dart lands in your opponent’s number: they lose one brick.',
+  },
+  tennis: {
+    goal: 'Win a set as in tennis. One leg in Oche is one tennis set here.',
+    turn: 'Every point is played on one half of the board: left 5, 12, 9, 14, 11, 8, 16, 7, 19, right 1, 18, 4, 13, 6, 10, 15, 2, 17. Every game starts on the left, then the half changes with every point. Serve: the first number you hit in the half is the target. All hits on it count, single 1, double 2, treble 3. Then the other side throws three darts at the same target.',
+    score: 'The return wins the point if it scores more than the serve. If it scores less, the point goes to the server. If both score the same, the point is replayed. If the first two darts of the serve miss the half, that is a double fault and the point is lost. The 20 and the 3 are the net and belong to neither half. Exactly two players or two teams.',
+    win: 'The count is 15, 30, 40, game. At 40–40 you throw at the Bull: whoever has 3 points first wins the game. 25 counts 1, the Bull 2. The serve changes after every game. If the set is level at 3–3 (long: 6–6), a tiebreak at the Bull to 3 points decides (long: to 7 with a lead of two points).',
+    opts: {
+      tnSet: 'Short: whoever has 4 games first wins the set. Long: first to 6 games with a lead of two games, that can take an hour.',
+      tnAce: 'Double with the first dart: if your first serving dart hits a double in the half, you win the point at once. At the Bull this applies to the 50. No ace: this double only counts 2 as well, and the other side may return.',
+    },
+    example: 'Left half: you hit 11, T11 and 8. The target is 11 and you have scored 4. Your opponent hits T11 and 11, that is 4 too: the point is replayed. With D11 they would have 5 and the point.',
+  },
   countup: {
     goal: 'Score as many points as possible in eight rounds.',
     turn: 'Three darts per round, every segment counts its value. Double twice, treble three times, 25 counts 25, the Bull 50.',
@@ -350,6 +371,17 @@ export const HELP_EN = {
       atcZone: 'Any ring: single, double and treble count the same. D/T skips ahead: a double takes you two targets on, a treble three. You cannot jump over the Bull, you have to hit it yourself. Doubles only or trebles only: only that ring counts, on the Bull only the Bull. The keypad then preselects that ring.',
     },
     example: 'You are on 5. With “D/T skips ahead”, T5 takes you to the 8.',
+  },
+  atc180: {
+    goal: 'Treble practice on all numbers: score as many points as possible, at most 180.',
+    turn: 'Round 1 goes at the 1, round 2 at the 2 and so on up to the 20. After three darts the next number comes up, whether you hit or not.',
+    score: 'Only the target number counts: treble 3 points, single 1, double also just 1. You cannot get more than 9 points per round.',
+    win: 'On your own you play for a high final score. About 60 is a beginner’s score, 100 is solid, 140 and up is strong. With several players the highest total wins. A tie goes to a tiebreak at the Bull: Bull 3 points, 25 one.',
+    opts: {
+      a1Bull: '1–20: twenty rounds. 1–20 + Bull: a 21st round goes at the Bull, the Bull counts 3, the 25 one point. Then 189 is possible.',
+      a1Freeze: 'Counts 0: a round without a hit brings nothing, you play on. Freezes (darts501): whoever hits nothing in a round stops throwing and keeps their score.',
+    },
+    example: 'Round 7: you hit T7, 7 and D7. That is 3 + 1 + 1 = 5 points.',
   },
   dbl: {
     goal: 'Hit every double once, with as few darts as possible.',
@@ -393,6 +425,18 @@ export const HELP_EN = {
       cLock: 'Check in 3 darts locks in: if you check a target with at most three darts, you never drop below it again. Never: there is no lock.',
     },
     example: 'Target 121: T20, T11, D14 is a check in three darts. Your next target is 122 and 121 is locked.',
+  },
+  cotrain: {
+    goal: 'Check out the finish Oche gives you with three darts.',
+    turn: 'You get a finish and exactly one round. You count down as in X01, the last dart must be a double or the Bull. Then the next finish comes up, whether you checked out or not.',
+    score: 'Every check counts 1. A bust or three darts without a check end the task without a point. Finishes you rarely make come up more often: about every second task is one of your problem numbers, as soon as Oche knows some.',
+    win: 'After all tasks the player with more checks wins. Everyone gets the same finishes. A tie goes to a tiebreak with one more finish each. From the fourth tiebreak round on, the finishes are easy ones from 2 to 40.',
+    opts: {
+      ctCount: 'How many finishes everyone gets.',
+      ctLevel: 'Easy: 2 to 40. Medium: 41 to 100. Hard: 101 to 170, without the numbers that cannot be checked out with three darts. Mixed: some of each.',
+      ctHint: 'Yes: Oche shows the usual route. No: you work it out yourself. During the game you can show and hide it at any time.',
+    },
+    example: '68 left: T20 and D4 check out with two darts. If you only hit the 20, 48 is left: 16 and D16 save the task.',
   },
   gallery: {
     goal: 'Check out 121 to 130 or your own targets one after another with as few darts as possible.',

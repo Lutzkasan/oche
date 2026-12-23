@@ -2,6 +2,7 @@
 // Double und Triple bringen nichts extra. Eine Aufnahme ohne Treffer kostet ein Leben.
 // Wer zuerst die 20 trifft, gewinnt. Wer keine Leben mehr hat, scheidet aus. Bleibt einer übrig, gewinnt er.
 // lives: 3 (darts501, darthelp) oder 9 (Darts Corner). Allein endet das Leg auch mit dem letzten Leben.
+import { starts } from './start.js';
 import { tr, trn } from '../i18n.js';
 
 export const alive = (leg) => leg.lives.map((l, i) => (l > 0 ? i : -1)).filter((i) => i >= 0);
@@ -12,7 +13,7 @@ export const ninelives = {
   subtitle: (cfg) => trn(cfg.lives, '1 Leben', '{n} Leben'),
   defaults: { lives: 3 },
 
-  initLeg: (cfg, n) => ({ pos: Array(n).fill(0), lives: Array(n).fill(cfg.lives), turnHit: false }),
+  initLeg: (cfg, n) => ({ pos: Array(n).fill(0), lives: starts(cfg, n, cfg.lives), turnHit: false }),
 
   score: (leg, p) => leg.pos[p],
   active: (leg, p) => leg.lives[p] > 0,
