@@ -15,6 +15,19 @@ const ok = (name, cond, extra = '') => { const r = [cond ? 'OK ' : 'FAIL', name,
 // Deutsche Reste in der englischen und spanischen Oberfläche
 const GERMAN = /[äöüÄÖÜß„]|\b(und|mit|ohne|nicht|Runde|Runden|Leben|Ziel|Treffer|Zahl|Spieler|Spiel|Spiele|zurück|Punkte|Stechen|Quote|Geschafft|Daneben|Fertig|Noch|von|bis|je|gewonnen|verloren|Schnitt|Sieg|Niederlage|Sichern|Daten|Einstellungen|Regeln)\b/;
 const germanIn = (t) => { const m = t.match(GERMAN); return m ? `…${t.slice(Math.max(0, m.index - 30), m.index + 30)}…` : ''; };
+// ---------- 0.19.3: Unterstützen, Impressum, Datenschutz ----------
+async function supportCheck(page, tag, pages) {
+  await page.goto(URL); await page.waitForSelector('.foot');
+  const links = () => page.$$eval('.legal a', (l) => l.map((a) => a.href + a.target).join());
+  const want = pages.map((p) => `https://darthur.org${p}_blank`).join();
+  ok(`${tag} Startseite: Links zu Impressum und Datenschutz`, (await links()) === want, await links());
+  await page.click('[data-a="nav"][data-v="data"]'); await page.waitForSelector('.support');
+  await page.waitForFunction(() => document.querySelector('.support img').complete);
+  ok(`${tag} Daten: QR-Code geladen, PayPal-Link stimmt, Links in der Fußzeile`, await page.$eval('.support img', (i) => i.naturalWidth > 0)
+    && (await page.$eval('.support a', (a) => a.href)) === 'https://paypal.me/CLLudwig' && (await links()) === want);
+  ok(`${tag} Daten: nichts ragt seitlich heraus`, await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  await page.locator('.support').screenshot({ path: `/tmp/oche-support-${tag}.png` });
+}
 // ---------- 0.17.0: Turnier und Direktvergleich ----------
 // Eigener Kontext je Teil. Beginnt mit einer Datenbank im Stand von 0.16.0 (Version 1, ohne tours), prüft also den Umbau mit.
 // german: Suche nach deutschen Resten (EN, ES), sonst null.
@@ -445,7 +458,8 @@ async function trainCheck(browser, { w, h, locale, tag, german }) {
     await page.goto(URL);
     await page.waitForSelector('.foot');
     const tag = `${w}x${h}`;
-    ok(`${tag} Fußzeile 0.19.2`, (await page.textContent('.foot')).includes("0.19.2"));
+    ok(`${tag} Fußzeile 0.19.3`, (await page.textContent('.foot')).includes("0.19.3"));
+    await supportCheck(page, tag, ['/impressum/', '/datenschutz/']); await page.goto(URL); await page.waitForSelector('.foot');
     ok(`${tag} Name Darthur in Titel, Kopf und Manifest`, (await page.title()) === 'Darthur' && (await page.textContent('.brand h1')) === 'Darthur'
       && await page.evaluate(async () => (await (await fetch('manifest.webmanifest')).json()).short_name) === 'Darthur');
     ok(`${tag} kein „Oche“ mehr auf der Startseite`, !/\boche\b/i.test(await page.textContent('main')));
@@ -846,7 +860,10 @@ async function trainCheck(browser, { w, h, locale, tag, german }) {
     await page.goto(URL); await page.waitForSelector('.foot');
     // Deutsche Spuren: Umlaute, deutsche Anführungszeichen, häufige Wörter. Namen der Testspieler sind neutral.
     const home = await page.textContent('body');
-    ok(`${tag} Gerätesprache: Startseite übersetzt`, home.includes(L.word) && /Versi[oó]n 0\.19\.2/.test(home) && !germanIn(home), germanIn(home));
+    ok(`${tag} Gerätesprache: Startseite übersetzt`, home.includes(L.word) && /Versi[oó]n 0\.19\.3/.test(home) && !germanIn(home), germanIn(home));
+    await supportCheck(page, tag, { EN: ['/en/legal-notice/', '/en/privacy/'], ES: ['/es/aviso-legal/', '/es/privacidad/'] }[tag]);
+    { const g = germanIn(await page.textContent('body')); ok(`${tag} Daten-Seite übersetzt`, !g, g); }
+    await page.goto(URL); await page.waitForSelector('.foot');
     ok(`${tag} html lang=${L.code}`, await page.evaluate(() => document.documentElement.lang) === L.code);
     await page.evaluate(async () => {
       const db = await new Promise((r, j) => { const q = indexedDB.open('oche'); q.onsuccess = () => r(q.result); q.onerror = j; });

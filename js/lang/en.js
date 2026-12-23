@@ -1092,4 +1092,12 @@ export const EN = {
   'schwer (101–170)': 'hard (101–170)',
   'gemischt (2–170)': 'mixed (2–170)',
   '{n} Aufgaben': '{n} tasks',
+  // ---------- Unterstützen, Impressum (0.19.3) ----------
+  'Impressum': 'Legal notice',
+  'Datenschutz': 'Privacy',
+  'Darthur unterstützen': 'Support Darthur',
+  'Darthur ist kostenlos. Gefällt dir die App, kannst du mich freiwillig über PayPal unterstützen. Scanne den Code mit dem Handy oder tippe auf den Knopf.': 'Darthur is free. If you like the app, you can support me voluntarily through PayPal. Scan the code with your phone or tap the button.',
+  'Eine Spendenquittung gibt es dafür nicht.': 'There is no donation receipt.',
+  'Über PayPal unterstützen': 'Support via PayPal',
+  'QR-Code zu {x}': 'QR code for {x}',
 };

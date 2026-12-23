@@ -44,6 +44,13 @@ small { color: var(--muted); font-weight: 400; }
 .sec { margin: 6px 0 0; }
 .sec small { text-transform: none; letter-spacing: 0; margin-left: .4rem; }
 .foot { text-align: center; color: var(--muted); font-size: .8rem; padding: 16px; }
+.legal { display: flex; justify-content: center; gap: 8px; margin-top: 4px; }
+.legal a { color: inherit; padding: 12px; }
+a.btn { display: inline-block; text-decoration: none; }
+.support { grid-template-columns: 1fr auto; gap: 20px; align-items: center; }
+.support > div { display: grid; gap: 10px; }
+.support img { border-radius: 10px; background: #fff; }
+@media (max-width: 560px) { .support { grid-template-columns: 1fr; } .support img { justify-self: center; } }
 
 .seg { display: flex; flex-wrap: wrap; background: var(--bg); border: 1px solid var(--line); border-radius: 12px; padding: 4px; gap: 4px; }
 .seg button { flex: 1; border: 0; background: transparent; border-radius: 9px; padding: .75em .5em; font-weight: 600; color: var(--muted); }

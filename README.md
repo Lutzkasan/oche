@@ -208,6 +208,10 @@ Darthur gibt es auf Deutsch, Englisch (ab 0.13.0, britisches Englisch, „Runde�
 - Grenze: Manifest und App-Name gibt es nur einmal. Der Name „Darthur – Dart Counter“ passt für alle Sprachen, die Beschreibung im Manifest bleibt deutsch.
 - Für Entwickler: Deutscher Text bleibt im Code und steht in `tr('…')` bzw. `trn(n, 'ein…', '{n} …')`. `js/lang/en.js` und `js/lang/es.js` ordnen jedem deutschen Text die Übersetzung zu, `js/help-en.js` und `js/help-es.js` enthalten die Hilfe. Eine weitere Sprache braucht diese zwei Dateien, einen Eintrag in `LANGS`, `DICTS` und `LOCALES` (`js/i18n.js`) und die Auswahl am Ende von `js/help.js`. `node tools/i18n-keys.mjs` listet fehlende und überflüssige Einträge, die Regeltests schlagen bei fehlenden Übersetzungen fehl.
 
+## Unterstützen, Impressum und Datenschutz
+
+Ab 0.19.3 steht unter **Daten** die Karte „Darthur unterstützen“ mit PayPal-Knopf und QR-Code. Der Code liegt als `icons/paypal-qr.svg` in der App und funktioniert offline. An PayPal geht erst etwas, wenn jemand den Knopf antippt oder den Code scannt. Impressum und Datenschutz sind in der Fußzeile der Startseite und der Daten-Seite verlinkt und liegen auf darthur.org.
+
 ## Daten
 
 Die Kachel **Daten** ist die Verwaltungsseite: Sichern, Wiederherstellen, Einstellungen, Archiv der Profile und Zurücksetzen.

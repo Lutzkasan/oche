@@ -1090,4 +1090,12 @@ export const ES = {
   'schwer (101–170)': 'difícil (101–170)',
   'gemischt (2–170)': 'mixta (2–170)',
   '{n} Aufgaben': '{n} ejercicios',
+  // ---------- Unterstützen, Impressum (0.19.3) ----------
+  'Impressum': 'Aviso legal',
+  'Datenschutz': 'Privacidad',
+  'Darthur unterstützen': 'Apoyar Darthur',
+  'Darthur ist kostenlos. Gefällt dir die App, kannst du mich freiwillig über PayPal unterstützen. Scanne den Code mit dem Handy oder tippe auf den Knopf.': 'Darthur es gratis. Si te gusta la app, puedes apoyarme voluntariamente por PayPal. Escanea el código con el móvil o toca el botón.',
+  'Eine Spendenquittung gibt es dafür nicht.': 'No se emite ningún certificado de donación.',
+  'Über PayPal unterstützen': 'Apoyar por PayPal',
+  'QR-Code zu {x}': 'Código QR de {x}',
 };

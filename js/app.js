@@ -18,8 +18,18 @@ import {
   dialog, toast, flash, clearFlash, seg, stepper, isBot, nameHtml, botIcon, sides, sideOf, sideIds, sideCount, isWinner,
 } from './ui.js';
 
-export const APP_VERSION = '0.19.2';
+export const APP_VERSION = '0.19.3';
 export const BUILD = 'dev'; // setzt tools/build.mjs beim Deploy
+// Links nach draußen (ab 0.19.3). Impressum und Datenschutz stehen auf der Homepage und gelten auch für die App.
+// Der QR-Code icons/paypal-qr.svg enthält PAYPAL. Wer die Adresse ändert, erzeugt ihn mit tools/make-qr.py neu.
+const PAYPAL = 'https://paypal.me/CLLudwig';
+const LEGAL = {
+  de: ['https://darthur.org/impressum/', 'https://darthur.org/datenschutz/'],
+  en: ['https://darthur.org/en/legal-notice/', 'https://darthur.org/en/privacy/'],
+  es: ['https://darthur.org/es/aviso-legal/', 'https://darthur.org/es/privacidad/'],
+}[LANG];
+const out = (url, text, cls = '') => `<a ${cls ? `class="${cls}" ` : ''}href="${url}" target="_blank" rel="noopener">${text}</a>`;
+const legalLinks = () => `<nav class="legal">${out(LEGAL[0], tr('Impressum'))}${out(LEGAL[1], tr('Datenschutz'))}</nav>`;
 const BACKUP_DAYS = 7;
 // Alles, was die App außerhalb von IndexedDB ablegt. Zurücksetzen löscht genau diese Schlüssel.
 const LOCAL_KEYS = ['oche.setup', 'oche.statsFilter', 'oche.prefs', LANG_KEY, 'oche.tourSetup'];
@@ -197,7 +207,7 @@ function viewHome() {
         <span class="r-sub">${sides(g).map((pl, i) => `<i style="--pc:${pl.color}">${nameHtml(pl)} ${ui.homeScore(st, i)}</i>`).join(' · ')}</span>
         <span class="r-go">${tr('Fortsetzen ›')}</span></button>`;
     }).join('')}</div>` : '<p class="muted">' + tr('Kein Spiel offen. Beendete Spiele stehen unter „Ergebnisse".') + '</p>'}</section>
-    </div><footer class="foot">${tr('Version')} ${APP_VERSION} · Build ${BUILD}</footer>
+    </div><footer class="foot">${tr('Version')} ${APP_VERSION} · Build ${BUILD}${legalLinks()}</footer>
   </main>`;
 }
 
@@ -912,6 +922,13 @@ function viewData() {
       <p class="muted small">${tr('Ein Wechsel lädt die App neu. Laufende Spiele bleiben erhalten.')}</p>
       <div class="btn-row"><button class="btn sm" data-a="speechTest">${tr('Stimme testen')}</button></div>
     </section>
+    <section class="card support">
+      <div><h3>${tr('Darthur unterstützen')}</h3>
+      <p>${tr('Darthur ist kostenlos. Gefällt dir die App, kannst du mich freiwillig über PayPal unterstützen. Scanne den Code mit dem Handy oder tippe auf den Knopf.')}</p>
+      <p class="muted">${tr('Eine Spendenquittung gibt es dafür nicht.')}</p>
+      <div class="btn-row">${out(PAYPAL, tr('Über PayPal unterstützen'), 'btn primary')}</div></div>
+      <img src="icons/paypal-qr.svg" width="180" height="180" alt="${tr('QR-Code zu {x}', { x: 'paypal.me/CLLudwig' })}">
+    </section>
     ${archiveCard()}
     ${brokenCard()}
     ${storageCard}
@@ -920,7 +937,7 @@ function viewData() {
       <p>${tr('Löscht alle Spieler, Spiele, Turniere und Einstellungen auf diesem Tablet. Danach startet Darthur wie neu installiert. Eine Sicherung, die du danach importierst, holt alles zurück.')}</p>
       <div class="btn-row"><button class="btn danger" data-a="reset">${tr('Alles zurücksetzen')}</button></div>
     </section>
-    <footer class="foot">Darthur ${APP_VERSION} · Build ${BUILD}</footer>
+    <footer class="foot">Darthur ${APP_VERSION} · Build ${BUILD}${legalLinks()}</footer>
   </main>`;
 }
 
