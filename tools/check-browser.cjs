@@ -5,11 +5,14 @@
 // Gallery mit eigenen Zielen, Regression aller Modi (Start, Dart, Undo, Zurück), Konsolenfehler. Quer und hoch.
 const { chromium } = require('playwright');
 // Aufruf: _site mit python3 -m http.server 8765 ausliefern, dann node tools/check-browser.cjs [URL] [Teil]
-// Teil: quer, hoch, EN, ES (alles bis 0.17.0), neu-quer, neu-hoch, neu-EN, neu-ES (0.18.0), tr-quer, tr-hoch, tr-EN, tr-ES (0.19.0). Die Teile sind unabhängig
+// Teil: quer, hoch, EN, ES (alles bis 0.17.0), neu-quer, neu-hoch, neu-EN, neu-ES (0.18.0), tr-quer, tr-hoch, tr-EN, tr-ES (0.19.0),
+// fx-quer, fx-hoch, fx-EN, fx-ES (0.19.4). Die Teile sind unabhängig
 // und dürfen gleichzeitig laufen (vier auf einmal bei vier Kernen), ohne Teil laufen alle.
 // Braucht Playwright mit Chromium (in der Sitzungsumgebung vorinstalliert). Läuft nicht im GitHub-Workflow.
 const URL = process.argv[2] || "http://127.0.0.1:8765/";
 const PART = process.argv[3];
+// Die Version steht nur in js/app.js
+const VERSION = require('fs').readFileSync(require('path').join(__dirname, '../js/app.js'), 'utf8').match(/APP_VERSION = '([^']+)'/)[1];
 const results = [];
 const ok = (name, cond, extra = '') => { const r = [cond ? 'OK ' : 'FAIL', name, extra]; results.push(r); console.log(r.join('  ')); };
 // Deutsche Reste in der englischen und spanischen Oberfläche
@@ -440,11 +443,154 @@ async function trainCheck(browser, { w, h, locale, tag, german }) {
   await ctx.close();
 }
 
+// ---------- 0.19.4: Funde der Prüfung vom 25.12.2026 ----------
+// Korrektur des letzten Darts, Update-Hinweis, Ansagen bei Unentschieden und Teams, volle Bretter, Tasten am Handy quer, Import, lange Namen
+async function fixCheck(browser, { w, h, locale, tag, german }) {
+  const ctx = await browser.newContext({ viewport: { width: w, height: h }, locale, hasTouch: true });
+  const page = await ctx.newPage();
+  page.setDefaultTimeout(5000);
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
+  const wait = (ms = 100) => page.waitForTimeout(ms);
+  const click = async (sel) => { await page.click(sel); await wait(); };
+  const clean = async (name, t) => { if (!german) return; const g = german(t ?? await page.textContent('body')); ok(`${tag} ${name} übersetzt`, !g, g); };
+  const lang = locale.slice(0, 2), say = (de, en, es) => ({ de, en, es }[lang]);
+  // Nachgebauter Service Worker, der eine neue Version bereithält, und eine Stimme, die nur mitschreibt
+  await page.addInitScript(() => {
+    window.sent = []; window.said = [];
+    const reg = { waiting: { postMessage: (m) => window.sent.push(m) }, addEventListener() {} };
+    Object.defineProperty(navigator, 'serviceWorker', { configurable: true, value: { controller: {}, register: async () => reg, addEventListener() {} } });
+    Object.defineProperty(window, 'speechSynthesis', { configurable: true, value: { speak: (u) => window.said.push(u.text), cancel() {}, getVoices: () => [], addEventListener() {} } });
+  });
+  const D = (txt) => txt.split(/\s+/).filter(Boolean).map((t) => (t === '-' ? { s: 0, m: 1 } : t === 'BULL' ? { s: 25, m: 2 } : /^[DT]/.test(t) ? { s: Number(t.slice(1)), m: t[0] === 'D' ? 2 : 3 } : { s: Number(t), m: 1 }));
+  const ids = ['p0', 'p1', 'p2', 'p3', 'p4', 'p5', 'p6', 'p7'];
+  const G = (id, mode, config, n, darts) => ({ id, mode, config: { legs: 1, sets: 1, rv: 3, ...config }, playerIds: ids.slice(0, n), darts: D(darts) });
+  // Bretter mit den Vorgaben des Setups, die Einstellungen kommen aus dem Code der App
+  const js = (f) => import(require('url').pathToFileURL(require('path').join(__dirname, '../js', f)).href);
+  const { prepareConfig } = await js('engine.js'), { MODES, setupDefaults } = await js('modes.js');
+  const board = (mode, n, darts) => {
+    const c = { ...MODES[mode].config({ ...setupDefaults(), mode, players: ids.slice(0, n) }), legs: 3, sets: 1 };
+    return G('b-' + mode, mode, prepareConfig(mode, MODES[mode].prepare ? MODES[mode].prepare(c, n) : c, n), n, darts);
+  };
+  const games = [
+    G('fix', 'countup', {}, 2, '- '.repeat(42) + '20 20 20  20 20'),
+    G('draw', 'ttt', { need: 1, cells: 'nums', full: 'draw', grid: [1, 2, 3, 4, 25, 5, 6, 7, 8] }, 2, '1 3 4  2 25 5  7 8 -'),
+    G('team', 'x01', { start: 40, in: 'single', out: 'double', team: [0, 1, 0, 1] }, 4, ''),
+    G('ga1', 'gallery', { over: 'under', out: 'single' }, 2, 'T20 1'), G('ga2', 'gallery', { over: 'exact', out: 'double' }, 2, 'T20'),
+    G('tb', 'c121', { start: 121, turns: 1, attempts: 5, fail: 'down', lock: true }, 3, `T20 T15 D8  - - -  T20 T15 D8  ${'- - -  '.repeat(12)}`),
+    board('x01', 8, 'T20 T20 T20  '.repeat(16) + 'T20 T20'), board('bermuda', 8, '12 12 12  '.repeat(8) + '13 13'), board('ninelives', 8, '1 2 3  '.repeat(8) + '4 5'),
+    board('killer', 8, '- - -  '.repeat(8) + '- -'), board('steeples', 4, '1 2 3  '.repeat(4) + '4 5'), board('cricket', 4, 'T20 T19'),
+  ];
+  await page.goto(URL + 'manifest.webmanifest');
+  await page.evaluate(async ({ games, ids }) => {
+    const db = await new Promise((r) => { const q = indexedDB.open('oche', 2); q.onupgradeneeded = () => { for (const s of ['players', 'games', 'tours']) q.result.createObjectStore(s, { keyPath: 'id' }); q.result.createObjectStore('meta', { keyPath: 'key' }); }; q.onsuccess = () => r(q.result); });
+    const t = db.transaction(['players', 'games'], 'readwrite'), now = Date.now(), col = ['#e5484d', '#30a46c', '#f5b83d', '#3e9bff', '#b07cf5', '#ff8a3d', '#2ec5b6', '#e86fb0'];
+    ['Anna', 'Ben', 'W'.repeat(24), 'Maximilian-Alexander', 'Eva', 'Tom', 'Kim', 'Jo'].forEach((name, i) => t.objectStore('players').put({ id: ids[i], name, color: col[i], archived: false, createdAt: now, updatedAt: now }));
+    games.forEach((g, i) => t.objectStore('games').put({ ...g, darts: g.darts.map((d, k) => ({ ...d, t: now - 1e6 + k })), status: 'active', winnerId: null, finishedAt: null, createdAt: now - 1e6 + i, updatedAt: now - i }));
+    await new Promise((r, j) => { t.oncomplete = r; t.onerror = j; }); db.close();
+    localStorage.setItem('oche.prefs', JSON.stringify({ speech: true }));
+  }, { games, ids });
+  const open = async (id) => { await page.goto(URL); await page.waitForSelector('.foot'); await click(`[data-a="resume"][data-v="${id}"]`); await page.evaluate(() => { window.said = []; }); };
+  const dart = async (s, m = 1) => { if (m > 1 && !(await page.$(`[data-a="mult"][data-v="${m}"].on`))) await page.click(`[data-a="mult"][data-v="${m}"]`); if (m === 1) for (const b of await page.$$('[data-a="mult"].on')) await b.click(); await page.click(`[data-a="dart"][data-v="${s}"]`); await wait(200); };
+
+  // Update-Hinweis: auf der Startseite, nie im Spiel
+  await page.goto(URL); await page.waitForSelector('.foot'); await wait(200);
+  ok(`${tag} Neue Version: Hinweis auf der Startseite`, await page.$('.banner [data-a="update"]') !== null); await clean('Startseite mit Hinweis');
+  await click('[data-a="update"]'); ok(`${tag} Neue Version: Knopf löst das Update aus`, JSON.stringify(await page.evaluate(() => window.sent)) === '["skipWaiting"]');
+  await open('fix'); ok(`${tag} Neue Version: kein Hinweis im Spiel`, await page.$('.toast, .banner') === null);
+
+  // Letzter Dart korrigiert: Tafel und Ergebnisse nennen denselben Sieger
+  const winner = () => page.textContent('.ov-card h2');
+  await dart(20, 2); const first = await winner();
+  await click('.overlay [data-a="undo"]'); await dart(1); const second = await winner();
+  await page.goto(URL); await page.waitForSelector('.foot'); // Neustart wäre schon vor 0.19.4 richtig gewesen, deshalb unten dasselbe ohne Neuladen
+  await page.evaluate(async () => { const db = await new Promise((r) => { const q = indexedDB.open('oche', 2); q.onsuccess = () => r(q.result); }); const t = db.transaction('games', 'readwrite'), s = t.objectStore('games'); const g = await new Promise((r) => { const q = s.get('fix'); q.onsuccess = () => r(q.result); }); g.darts.pop(); s.put({ ...g, status: 'active', winnerId: null, finishedAt: null }); await new Promise((r) => { t.oncomplete = r; }); db.close(); });
+  await open('fix'); await dart(20, 2); await click('.overlay [data-a="undo"]'); await dart(1);
+  await page.goBack(); await wait(200); await click('[data-a="nav"][data-v="results"]');
+  const res = await page.$$eval('.row .win', (l) => l.map((x) => x.textContent.trim().split(' ')[0]));
+  ok(`${tag} Korrigierter letzter Dart: Tafel und Ergebnisse stimmen überein`, first === 'Ben' && second === 'Anna' && res.join() === 'Anna', `${first} → ${second}, Ergebnisse ${res.join()}`);
+
+  // Ansagen
+  await open('draw'); await dart(6); let said = (await page.evaluate(() => window.said)).join(' ');
+  ok(`${tag} Ansage: Unentschieden ohne Sieger`, said.includes(say('Unentschieden', 'Draw', 'Empate')) && !/Anna|Ben/.test(said), said);
+  await open('team'); await dart(20, 2); said = (await page.evaluate(() => window.said)).join(' ');
+  ok(`${tag} Ansage: Team in der Mehrzahl`, said.includes(say('gewinnen das Match', 'win the match', 'ganan la partida')) && said.includes(say('Anna und ', 'Anna and ', 'Anna y ')), said);
+
+  // Stechen: Wer nicht mehr dabei ist, bekommt einen Haken statt des nächsten Ziels
+  await open('tb'); const gone = await page.$$eval('.pcard.out', (l) => l.map((e) => `${e.querySelector('.p-rem').textContent} ${e.querySelector('.p-meta b').textContent}`));
+  ok(`${tag} Stechen: ausgeschieden heißt fertig`, gone.join() === '✓ 5/5', gone.join()); await clean('Stechen');
+
+  // Shooting Gallery: Rest 60 mit freiem Finish checkt jeder Dart ab 60, Rest 61 mit Doppel braucht einen Weg
+  await open('ga1'); const any = await page.textContent('.pcard.active .p-note').catch(() => ''); await open('ga2'); const way = await page.$$eval('.pcard.active .checkout span', (l) => l.map((e) => e.textContent).join(' '));
+  ok(`${tag} Shooting Gallery: Hinweis passt zur Finish-Regel`, any.includes('60') && !/D\d/.test(any) && way === 'T11 D14', `${any} | ${way}`);
+
+  // Bretter: nichts abgeschnitten, Karte am Zug im Bild, jede Taste erreichbar
+  for (const [bw, bh] of w > h ? [[1280, 800], [1024, 600], [844, 390]] : [[800, 1280], [390, 844], [360, 640]]) {
+    await page.setViewportSize({ width: bw, height: bh });
+    const bad = [];
+    for (const { id } of games.filter((g) => g.id.startsWith('b-'))) {
+      await open(id);
+      const r = await page.evaluate(() => {
+        const b = document.querySelector('.board'), q = b.getBoundingClientRect(), out = [], a = b.querySelector('.pcard.active, .c-player.active').getBoundingClientRect();
+        if ([...b.querySelectorAll('.pcard')].some((e) => e.scrollHeight > e.clientHeight + 1)) out.push('Karte abgeschnitten');
+        if (a.height <= q.height && (a.top < q.top - 2 || a.bottom > q.bottom + 2)) out.push('Karte am Zug nicht im Bild');
+        if (document.documentElement.scrollWidth > innerWidth) out.push('breiter als der Bildschirm');
+        for (const k of document.querySelectorAll('.pad button')) { const z = k.getBoundingClientRect(), e = document.elementFromPoint(z.left + z.width / 2, z.top + z.height / 2); if (e !== k && !k.contains(e)) { out.push(`Taste ${k.textContent.trim()} verdeckt`); break; } }
+        return out;
+      });
+      bad.push(...r.map((x) => `${id} ${x}`));
+    }
+    ok(`${tag} Volle Bretter bei ${bw}×${bh}: nichts abgeschnitten, alle Tasten erreichbar`, bad.length === 0, bad.join(', '));
+    await page.screenshot({ path: `/tmp/oche-fx-${bw}-${tag}.png` });
+  }
+
+  // Lange Namen: 24 Zeichen am Stück schieben keine Ansicht zur Seite
+  await page.setViewportSize({ width: 360, height: 640 });
+  await page.goto(URL); await page.waitForSelector('.foot');
+  const wide = [];
+  for (const v of ['home', 'setup', 'players', 'stats', 'training', 'tours', 'results', 'data']) {
+    if (v !== 'home') await click(`[data-a="nav"][data-v="${v}"]`);
+    if (!(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))) wide.push(v);
+    if (v !== 'home') { await page.goBack(); await wait(); }
+  }
+  ok(`${tag} Name mit 24 Zeichen am Stück bei 360 Breite: nichts ragt seitlich heraus`, wide.length === 0, wide.join());
+
+  // Turnier: Jedes Spiel lässt sich anlegen, und seine Turnierseite geht auf. Bei Halve-It kam bis 0.19.3 nur eine Fehlermeldung
+  await page.setViewportSize({ width: w, height: h });
+  await click('[data-a="nav"][data-v="tours"]'); await click('[data-a="nav"][data-v="tourSetup"]');
+  for (const id of ids.slice(0, 3)) await click(`[data-a="togglePlayer"][data-v="${id}"]`);
+  const tours = await page.$$eval('.mtile', (l) => l.map((x) => x.dataset.v)), shut = [], infos = [];
+  for (const m of tours) {
+    await click(`.mtile[data-v="${m}"]`); await click('[data-a="startTour"]');
+    if (await page.$('.tour-info')) { infos.push(await page.textContent('.tour-info')); await click('.topbar [data-a="nav"]'); }
+    else { shut.push(m); await page.goto(URL); await page.waitForSelector('.foot'); await click('[data-a="nav"][data-v="tours"]'); }
+    await click('[data-a="nav"][data-v="tourSetup"]');
+  }
+  ok(`${tag} Turnierseite geht bei allen ${tours.length} Spielen auf`, tours.length === Object.keys(MODES).length && shut.length === 0 && !/undefined|NaN/.test(infos.join()), shut.join());
+  await clean('Turnierseiten aller Spiele', infos.join(' '));
+  await page.goto(URL); await page.waitForSelector('.foot');
+
+  // Import: beschädigte Datei, danach dieselbe noch einmal
+  await page.setViewportSize({ width: w, height: h });
+  await click('[data-a="nav"][data-v="data"]');
+  const msgs = [];
+  for (let i = 0; i < 2; i++) {
+    await page.setInputFiles('[data-change="import"]', { name: 'kaputt.json', mimeType: 'application/json', buffer: Buffer.from('{ "app": "oche", ') });
+    await page.waitForSelector('dialog[open]'); msgs.push(await page.textContent('dialog[open]')); await click('dialog[open] button');
+  }
+  ok(`${tag} Beschädigte Sicherung: verständliche Meldung, auch beim zweiten Mal`, msgs.length === 2 && msgs.every((m) => m.includes(say('lässt sich nicht lesen', 'can’t be read', 'no se puede leer'))), msgs[0]);
+  await clean('Import-Meldung', msgs[0]);
+  ok(`${tag} 0.19.4: keine Konsolenfehler`, errors.length === 0, errors.join(' | '));
+  await ctx.close();
+}
+
 (async () => { try {
   const browser = await chromium.launch();
   for (const [name, o] of Object.entries({ 'neu-quer': { w: 1280, h: 800, locale: 'de-DE', tag: 'quer' }, 'neu-hoch': { w: 800, h: 1280, locale: 'de-DE', tag: 'hoch' }, 'neu-EN': { w: 1280, h: 800, locale: 'en-GB', tag: 'EN', german: germanIn }, 'neu-ES': { w: 800, h: 1280, locale: 'es-ES', tag: 'ES', german: germanIn } })) {
     if (!PART || PART === name) await awardCheck(browser, o);
     if (!PART || PART === name.replace('neu', 'tr')) await trainCheck(browser, o);
+    if (!PART || PART === name.replace('neu', 'fx')) await fixCheck(browser, o);
   }
   for (const [w, h] of [[1280, 800], [800, 1280]]) {
     if (PART && PART !== (w > h ? 'quer' : 'hoch')) continue;
@@ -458,7 +604,7 @@ async function trainCheck(browser, { w, h, locale, tag, german }) {
     await page.goto(URL);
     await page.waitForSelector('.foot');
     const tag = `${w}x${h}`;
-    ok(`${tag} Fußzeile 0.19.3`, (await page.textContent('.foot')).includes("0.19.3"));
+    ok(`${tag} Fußzeile ${VERSION}`, (await page.textContent('.foot')).includes(VERSION));
     await supportCheck(page, tag, ['/impressum/', '/datenschutz/']); await page.goto(URL); await page.waitForSelector('.foot');
     ok(`${tag} Name Darthur in Titel, Kopf und Manifest`, (await page.title()) === 'Darthur' && (await page.textContent('.brand h1')) === 'Darthur'
       && await page.evaluate(async () => (await (await fetch('manifest.webmanifest')).json()).short_name) === 'Darthur');
@@ -860,7 +1006,7 @@ async function trainCheck(browser, { w, h, locale, tag, german }) {
     await page.goto(URL); await page.waitForSelector('.foot');
     // Deutsche Spuren: Umlaute, deutsche Anführungszeichen, häufige Wörter. Namen der Testspieler sind neutral.
     const home = await page.textContent('body');
-    ok(`${tag} Gerätesprache: Startseite übersetzt`, home.includes(L.word) && /Versi[oó]n 0\.19\.3/.test(home) && !germanIn(home), germanIn(home));
+    ok(`${tag} Gerätesprache: Startseite übersetzt`, home.includes(L.word) && /Versi[oó]n /.test(home) && home.includes(VERSION) && !germanIn(home), germanIn(home));
     await supportCheck(page, tag, { EN: ['/en/legal-notice/', '/en/privacy/'], ES: ['/es/aviso-legal/', '/es/privacidad/'] }[tag]);
     { const g = germanIn(await page.textContent('body')); ok(`${tag} Daten-Seite übersetzt`, !g, g); }
     await page.goto(URL); await page.waitForSelector('.foot');
@@ -892,6 +1038,7 @@ async function trainCheck(browser, { w, h, locale, tag, german }) {
         g = germanIn(await page.textContent('body'));
         if (g) bad.push(`${m} Brett ${g}`);
         for (let i = 0; i < 4; i++) {
+          if (await page.$('.overlay')) break; // Blind Killer: Ist die ausgeloste Zahl die 5, ist das Spiel nach drei Doppeln vorbei
           const k = await page.$('[data-a="dart"][data-v="5"]:not([disabled])') || await page.$('[data-a="dart"][data-v="0"]:not([disabled])');
           if (k) { await k.click(); await page.waitForTimeout(70); }
         }

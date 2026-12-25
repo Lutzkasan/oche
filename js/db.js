@@ -185,6 +185,11 @@ export async function exportAll() {
   return { app: 'oche', schema: SCHEMA, exportedAt: new Date().toISOString(), players, games, tours };
 }
 
+// Inhalt einer Sicherungsdatei. Bis 0.19.3 stand bei einer beschädigten oder falschen Datei die englische Rohmeldung des Browsers im Dialog.
+export function parseBackup(text) {
+  try { return JSON.parse(text); } catch { throw new Error(tr('Die Datei lässt sich nicht lesen. Sie ist beschädigt oder keine Darthur-Sicherung.')); }
+}
+
 // Zusammenführen nach ID: Neuere Version (updatedAt) gewinnt. Mehrfaches Importieren ist folgenlos.
 // Lösch-Vermerke werden wie Einträge zusammengeführt: der neuere Stand gewinnt, ob Vermerk oder Eintrag.
 export async function importAll(data) {

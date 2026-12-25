@@ -7,8 +7,8 @@ import { TERMS_EN, HELP_EN } from './help-en.js';
 import { TERMS_ES, HELP_ES } from './help-es.js';
 
 const TERMS_DE = {
-  Runde: 'Deine drei Darts hintereinander. Danach ist der Nächste dran. Im Turnierdarts heißt das „Aufnahme".',
-  Leg: 'Ein einzelnes Spiel. Wer es gewinnt, bekommt ein Leg. „First to 3" heißt: Wer zuerst 3 Legs hat, gewinnt das Match.',
+  Runde: 'Deine drei Darts hintereinander. Danach ist der Nächste dran. Im Turnierdarts heißt das „Aufnahme“.',
+  Leg: 'Ein einzelnes Spiel. Wer es gewinnt, bekommt ein Leg. „First to 3“ heißt: Wer zuerst 3 Legs hat, gewinnt das Match.',
   Set: 'Mehrere Legs bilden ein Set. Mit Sets gewinnt, wer zuerst die eingestellte Zahl Sets hat.',
   Single: 'Das breite Feld einer Zahl. Es zählt einfach.',
   Double: 'Der äußere schmale Ring. Er zählt doppelt.',
@@ -16,7 +16,7 @@ const TERMS_DE = {
   Triple: 'Der innere schmale Ring. Er zählt dreifach.',
   Bull: 'Der innere Punkt in der Mitte, 50 Punkte. Der grüne Ring darum heißt 25.',
   Bust: 'Überworfen. Die ganze Runde zählt nicht, dein Stand springt auf den Wert davor zurück.',
-  Checkout: 'Das Beenden mit dem letzten nötigen Dart, meist auf ein Doppel. „Checken" heißt genau auf 0 kommen.',
+  Checkout: 'Das Beenden mit dem letzten nötigen Dart, meist auf ein Doppel. „Checken“ heißt genau auf 0 kommen.',
   Marks: 'Treffer, die ein Feld schließen. Single bringt 1 Mark, Double 2, Triple 3.',
   MPR: 'Marks pro Runde: Schnitt deiner Marks je Runde.',
   Stechen: 'Entscheidung bei Gleichstand. Nur die Punktgleichen werfen weiter, bis einer vorn liegt.',
@@ -76,7 +76,7 @@ const HELP_DE = {
     win: 'Wer alle Felder zu hat und mindestens so viele Punkte wie jeder Gegner, gewinnt das Leg.',
     opts: {
       variant: 'Standard: Überzählige Treffer zählen für dich, die höchste Punktzahl gewinnt. Cut-Throat: Überzählige Treffer geben jedem Gegner mit offenem Feld Punkte. Dann gewinnt die niedrigste Punktzahl.',
-      crNums: '15–20 + Bull: die üblichen Felder. Zufall: Jedes Leg bekommt sechs ausgeloste Zahlen aus 1 bis 20, Bull kommt immer dazu (so spielen es DARTSLIVE-Automaten als „Random Cricket"). Sonst gelten alle Regeln wie oben. Kombinierbar mit Cut-Throat.',
+      crNums: '15–20 + Bull: die üblichen Felder. Zufall: Jedes Leg bekommt sechs ausgeloste Zahlen aus 1 bis 20, Bull kommt immer dazu (so spielen es DARTSLIVE-Automaten als „Random Cricket“). Sonst gelten alle Regeln wie oben. Kombinierbar mit Cut-Throat.',
     },
     example: 'Deine 20 ist zu, die deines Gegners nicht. Du triffst T20: 60 Punkte für dich. Bei Cut-Throat bekommt er die 60.',
   },
@@ -95,7 +95,7 @@ const HELP_DE = {
   blindkiller: {
     goal: 'Bleib als Letzter übrig, obwohl niemand weiß, welche Zahl wem gehört.',
     turn: 'Zu Beginn jedes Legs bekommt jeder verdeckt eine neue Zahl. Die Zahlen im Spiel stehen auf dem Brett, ihre Besitzer nicht. Alle werfen auf beliebige Doppel. Die Vorwahl steht auf Double.',
-    score: 'Jedes Doppel auf eine Zahl im Spiel kostet ihren Besitzer ein Leben. Das gilt auch für deine eigene Zahl. Mit „Meine Zahl ansehen" schaust du nach, die anderen schauen kurz weg. Einen Killer-Status gibt es hier nicht.',
+    score: 'Jedes Doppel auf eine Zahl im Spiel kostet ihren Besitzer ein Leben. Das gilt auch für deine eigene Zahl. Mit „Meine Zahl ansehen“ schaust du nach, die anderen schauen kurz weg. Einen Killer-Status gibt es hier nicht.',
     win: 'Wer keine Leben mehr hat, ist raus, und seine Zahl wird aufgedeckt. Der Letzte gewinnt.',
     opts: {
       bkLives: 'Wie viele Leben jede Zahl hat.',
@@ -133,7 +133,7 @@ const HELP_DE = {
     score: 'Triffst du das Ziel nicht, verlierst du ein Leben, und der Nächste muss dasselbe Ziel treffen. Triffst du das Ziel mit dem letzten Dart oder danach nur daneben, bleibt das Ziel für den Nächsten stehen. Kommt dein eigenes Ziel zu dir zurück, darfst du es versuchen oder mit „Passen“ aussetzen. Beides kostet kein Leben, beim Passen bleibt das Ziel für den Nächsten stehen. Mit „Muss werfen“ gibt es kein Passen: Verfehlst du dein eigenes Ziel, kostet das ein Leben.',
     win: 'Wer keine Leben mehr hat, ist raus. Der Letzte gewinnt.',
     opts: {
-      flSet: 'Erster Treffer: wie oben. Letzter Dart (darts501): Nach dem Treffer legt dein letzter Dart das Ziel fest, „Fertig" beendet die Runde früher. Triffst du das Ziel erst mit dem dritten Dart, bekommst du eine Extra-Runde zum Festlegen. Landet ein festlegender Dart daneben, kostet das ein Leben.',
+      flSet: 'Erster Treffer: wie oben. Letzter Dart (darts501): Nach dem Treffer legt dein letzter Dart das Ziel fest, „Fertig“ beendet die Runde früher. Triffst du das Ziel erst mit dem dritten Dart, bekommst du eine Extra-Runde zum Festlegen. Landet ein festlegender Dart daneben, kostet das ein Leben.',
       flLives: 'Wie viele Leben jeder hat.',
       flPass: 'Passen erlaubt: Kommt dein Ziel zurück, darfst du werfen oder passen, beides ohne Strafe. Muss werfen: Du wirfst wie alle anderen. Verfehlst du, verlierst du ein Leben, und das Ziel geht weiter, bis es jemand trifft.',
       flRing: 'Klein und groß gleich: Ein Single ist ein Feld, egal in welchem Ring. Klein und groß getrennt (darts501, „Big Single“): Das kleine Single (zwischen Bull und Triple) und das große (zwischen Triple und Double) sind verschiedene Ziele. Für ein kleines Single tippst du vorher „Klein“, sonst zählt ein Single als großes.',
@@ -220,10 +220,10 @@ const HELP_DE = {
     win: 'Nach dem letzten Loch gewinnt die kleinste Summe. Bei Gleichstand gibt es ein Stechen auf den nächsten Löchern: 19, 20, dann Bull.',
     opts: {
       gHoles: 'Wie viele Löcher gespielt werden.',
-      gCount: 'Letzter Dart: Es zählt der letzte Dart, den du wirfst. Bist du zufrieden, drückst du „Fertig". Bester Dart: Es zählt dein bester Dart, du wirfst immer alle drei.',
+      gCount: 'Letzter Dart: Es zählt der letzte Dart, den du wirfst. Bist du zufrieden, drückst du „Fertig“. Bester Dart: Es zählt dein bester Dart, du wirfst immer alle drei.',
       gTable: 'Die Quellen werten unterschiedlich. D1 · T2 · S3 · 5: Doppel 1, Triple 2, Single 3, verfehlt 5. D1 · T3 · S4 · 5: Doppel 1, Triple 3, Single 4, verfehlt 5.',
     },
-    example: 'Loch 4: Du triffst T4, das sind 2 Schläge, und drückst „Fertig". Wirfst du weiter und triffst nur noch die 4, zählen 3.',
+    example: 'Loch 4: Du triffst T4, das sind 2 Schläge, und drückst „Fertig“. Wirfst du weiter und triffst nur noch die 4, zählen 3.',
   },
   ninelives: {
     goal: 'Triff 1 bis 20 der Reihe nach, bevor deine Leben ausgehen.',
@@ -240,7 +240,7 @@ const HELP_DE = {
     win: 'Nach dem neunten Inning gewinnt, wer die meisten Runs hat. Bei Gleichstand gibt es Extra-Innings, nur die Punktgleichen werfen weiter, bis nach einem Inning einer vorn liegt.',
     opts: {
       bbExtra: 'Extra-Innings auf Bull: 25 bringt 1 Run, Bull 2 (so spielen es die meisten Quellen). Weiter mit 10, 11 …: Die Extra-Innings gehen auf die nächsten Zahlen, nach der 20 aufs Bull.',
-      bbSeventh: 'Ohne Run halbiert („7th Inning Catch"): Wer im siebten Inning keinen Run holt, verliert die Hälfte seiner Runs, abgerundet.',
+      bbSeventh: 'Ohne Run halbiert („7th Inning Catch“): Wer im siebten Inning keinen Run holt, verliert die Hälfte seiner Runs, abgerundet.',
     },
     example: 'Inning 4: Du triffst 4, D4 und T4. Das sind 1 + 2 + 3 = 6 Runs.',
   },
@@ -250,7 +250,7 @@ const HELP_DE = {
     score: 'Eine Summe, die nicht durch 5 teilbar ist, zählt nicht. Geht ein Dart daneben, zählt die ganze Runde nicht. Die App zeigt dir während der Runde die Summe und wie viel bis zur nächsten Fünf fehlt.',
     win: 'Wer zuerst das Ziel erreicht, gewinnt.',
     opts: {
-      fvGoal: 'Wie viele Punkte du brauchst. 51 heißt das Spiel „Fifty-One by Fives", 50 und 100 sind in englischen Pubs üblich.',
+      fvGoal: 'Wie viele Punkte du brauchst. 51 heißt das Spiel „Fifty-One by Fives“, 50 und 100 sind in englischen Pubs üblich.',
       fvOver: 'Genau treffen (Bust): Würdest du über das Ziel kommen, zählt die Runde nicht. Das steht oft schon nach dem ersten oder zweiten Dart fest, dann endet die Runde sofort mit Bust. Erreichen reicht: Überschreiten gewinnt auch.',
       fvDt: 'Voller Wert: Double und Triple zählen doppelt und dreifach. Wie Single: Ein Double oder Triple zählt nur den Zahlenwert. Bull zählt immer 25 oder 50.',
     },
@@ -262,9 +262,9 @@ const HELP_DE = {
     score: 'Je nach Einstellung kostet dich eine Runde ein Feld. Runde ohne Treffer: Trifft keiner deiner drei Darts das Ziel, gehst du ein Feld zurück. Fehltreffer: Triffst du eine andere Zahl des Kurses, also außer der Reihe, musst du nach der Runde zurück. Das gilt auch für Bull, solange es nicht dein Ziel ist. Daneben hat dann keine Folgen, mehrere Fehltreffer in einer Runde kosten nur einmal. Vor die 1 fällt niemand.',
     win: 'Wer zuerst Bull trifft, gewinnt.',
     opts: {
-      stBack: 'Runde ohne Treffer: die schnellere Hausregel, ein Treffer je Runde reicht, andere Zahlen kosten nichts. Fehltreffer, 1 Feld: die strenge Regel der Quelle, sie sagt nur „zurück auf die vorige Zahl", du verlierst ein Ziel. Fehltreffer, Rundenbeginn: Du stehst wieder dort, wo deine Runde begann, ihr Fortschritt verfällt. Nie: kein Rückschritt.',
+      stBack: 'Runde ohne Treffer: die schnellere Hausregel, ein Treffer je Runde reicht, andere Zahlen kosten nichts. Fehltreffer, 1 Feld: die strenge Regel der Quelle, sie sagt nur „zurück auf die vorige Zahl“, du verlierst ein Ziel. Fehltreffer, Rundenbeginn: Du stehst wieder dort, wo deine Runde begann, ihr Fortschritt verfällt. Nie: kein Rückschritt.',
     },
-    example: 'Ziel 7 mit „Runde ohne Treffer": Du triffst D7 und stehst auf 9, die 16 danach kostet nichts. Mit „Fehltreffer: 1 Feld" geht es nach derselben Runde auf der 8 weiter.',
+    example: 'Ziel 7 mit „Runde ohne Treffer“: Du triffst D7 und stehst auf 9, die 16 danach kostet nichts. Mit „Fehltreffer: 1 Feld“ geht es nach derselben Runde auf der 8 weiter.',
   },
   war: {
     goal: 'Erobere mehr Felder als die anderen und halte sie.',
@@ -376,7 +376,7 @@ const HELP_DE = {
       atcOrder: 'Aufsteigend: 1 bis 20, dann Bull. Absteigend: erst Bull, dann 20 bis 1. Zufällig: Alle Ziele kommen in einer ausgelosten Reihenfolge, Bull irgendwo dazwischen. Jedes Leg lost neu aus. Das Brett zeigt die Folge.',
       atcZone: 'Jedes Feld: Single, Double und Triple zählen gleich. D/T springt: Double bringt dich zwei Ziele weiter, Triple drei. Über Bull springst du nicht hinweg, Bull musst du selbst treffen. Nur Doppel bzw. Nur Triple: Nur dieser Ring zählt, beim Bull nur das Bull. Die Vorwahl steht dann auf diesem Ring.',
     },
-    example: 'Du stehst auf 5. Mit „D/T springt" bringt dich T5 auf die 8.',
+    example: 'Du stehst auf 5. Mit „D/T springt“ bringt dich T5 auf die 8.',
   },
   atc180: {
     goal: 'Triple-Training über alle Zahlen: Hol so viele Punkte wie möglich, höchstens 180.',
@@ -454,7 +454,7 @@ const HELP_DE = {
       gaOver: 'Checkt: Die Zahl ist gecheckt, sobald dein Rest 0 erreicht oder darunter fällt. Bust: Nur genau 0 checkt, wer überwirft, hat einen Bust.',
       gaOut: 'Beliebig: Jeder Dart darf checken. Double Out: Der checkende Dart muss ein Doppel sein, Bull zählt als Doppel. Master Out: Doppel oder Triple. Checkt ein anderer Dart, ist das ein Bust.',
     },
-    example: '122 mit T20, T18, D4 ist ein Check in drei Darts und bringt 12 Punkte. Mit „Überwerfen: Checkt" und „Finish: Beliebig" reichen auch T20, T20 und die 5.',
+    example: '122 mit T20, T18, D4 ist ein Check in drei Darts und bringt 12 Punkte. Mit „Überwerfen: Checkt“ und „Finish: Beliebig“ reichen auch T20, T20 und die 5.',
   },
   jdc: {
     goal: 'Hol in drei Teilen möglichst viele Punkte.',

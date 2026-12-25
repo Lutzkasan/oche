@@ -250,18 +250,23 @@ function warAim(st) {
   return tripleAim(cand[0][0]);
 }
 
-function followPlan(st) {
+function followPlan(st, sigma) {
   const leg = st.leg, t = st.turn, cfg = st.cfg, k = t.darts.length;
   const mode = k === 0 ? (leg.target ? 'hit' : 'set') : leg.mode;
   const hitAt = k === 0 ? -1 : leg.hitAt;
   if (mode === 'hit' && hitAt < 0) return { aim: asAim(leg.target) };
-  // Getroffen oder am Setzen: mit „letzter Dart legt fest" nach einem schweren Ziel aufhören
+  // Getroffen oder am Setzen: mit „letzter Dart legt fest" nach einem schweren Ziel aufhören. Ein einfaches Feld lässt der Bot
+  // nur stehen, wenn der nächste Dart eher die Scheibe verfehlt (kostet ein Leben) als ein schweres Ziel trifft. Bis 0.19.3
+  // blieb es immer stehen: Zwei Bots ab etwa Stufe 70 trafen es ohne Ende, und das Spiel hörte kaum auf.
+  const aim = T(20);
   if (cfg.set !== 'first' && k > 0) {
-    const sd = leg.setDart;
-    if (mode === 'hit' && hitAt >= 0 && !sd) return { stop: true };
-    if (sd && sd.s && (sd.m > 1 || sd.s === 25 || k === 2)) return { stop: true };
+    const now = leg.setDart || leg.target; // gilt als Ziel, wenn der Bot jetzt aufhört
+    if (now?.s) {
+      const pr = outcomeProbs(aim, sigma), hard = ([id]) => !id.endsWith('/1') || id === '25/1';
+      if (now.m > 1 || now.s === 25 || pr['0/1'] >= Object.entries(pr).filter(hard).reduce((sum, [, q]) => sum + q, 0)) return { stop: true };
+    }
   }
-  return { aim: T(20) };
+  return { aim };
 }
 
 function golfPlan(st, sigma) {
@@ -370,7 +375,7 @@ const PLANS = {
   blindkiller: (st, ctx) => ({ aim: blindAim(st, ctx.rnd) }),
   ttt: (st) => ({ aim: tttAim(st) }),
   war: (st) => ({ aim: warAim(st) }),
-  follow: (st) => followPlan(st),
+  follow: (st, ctx) => followPlan(st, ctx.sigma),
   golf: (st, ctx) => golfPlan(st, ctx.sigma),
   fives: (st) => ({ aim: fivesAim(st) }),
   gotcha: (st) => ({ aim: gotchaAim(st) }),

@@ -61,9 +61,9 @@ export function lineChart(entries, roll, { decimals = 1, window = 5, per = 'leg'
 }
 
 // Direktvergleich (ab 0.17.0): Wert je Match für zwei Spieler auf einer Achse. entries: [{at, a, b}] chronologisch,
-// who: [{name, color}, …]. Spielerfarben sind frei wählbar und können sich gleichen, die zweite Linie ist deshalb
-// gestrichelt mit Rauten statt Punkten. Die Ablesezeile nennt beide Namen mit ihrem Strich und ersetzt die Legende.
-const escAttr = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+// who: [{name, color}, …], name ist schon HTML (escName in ui.js). Spielerfarben sind frei wählbar und können sich gleichen, die
+// zweite Linie ist deshalb gestrichelt mit Rauten statt Punkten. Die Ablesezeile nennt beide Namen mit ihrem Strich und ersetzt
+// die Legende.
 export function duelChart(entries, who, { decimals = 1, unit = '' } = {}) {
   const W = 640, H = 230, L = 46, R = 14, T = 12, B = 30, n = entries.length;
   const vals = entries.flatMap((e) => [e.a, e.b]);
@@ -82,7 +82,7 @@ export function duelChart(entries, who, { decimals = 1, unit = '' } = {}) {
   const key = (k, c) => `<svg viewBox="0 0 28 10" class="key-line ser ${k}" style="--pc:${c}"><line x1="1" x2="27" y1="5" y2="5"/></svg>`;
   const data = { x: entries.map((_, i) => x(i)), W, at: entries.map((e) => day(e.at)), a: entries.map((e) => f(e.a, decimals) + unit), b: entries.map((e) => f(e.b, decimals) + unit) };
   return `<figure class="lchart dchart">
-    <div class="readout" aria-live="polite"><span>${key('a', who[0].color)} ${escAttr(who[0].name)} <b data-k="a"></b></span><span>${key('b', who[1].color)} ${escAttr(who[1].name)} <b data-k="b"></b></span><span class="r" data-k="at"></span></div>
+    <div class="readout" aria-live="polite"><span>${key('a', who[0].color)} ${who[0].name} <b data-k="a"></b></span><span>${key('b', who[1].color)} ${who[1].name} <b data-k="b"></b></span><span class="r" data-k="at"></span></div>
     <svg viewBox="0 0 ${W} ${H}" class="plot" role="img" aria-label="${tr('Verlauf über {n} Spiele', { n })}" data-pts='${JSON.stringify(data)}'>
       ${grid}${xlab}<line class="cross" x1="0" x2="0" y1="${T}" y2="${H - B}"/>${line('a', who[0].color)}${line('b', who[1].color)}
       <rect class="hit" x="${L - 10}" y="0" width="${W - L - R + 20}" height="${H}"/>
@@ -156,7 +156,7 @@ export function boardHeatmap(board, sel) {
   paths.push(field('25-1', `M0,${-RAD.bullOut * K}A${RAD.bullOut * K},${RAD.bullOut * K} 0 1 1 0,${RAD.bullOut * K}A${RAD.bullOut * K},${RAD.bullOut * K} 0 1 1 0,${-RAD.bullOut * K}Z`));
   paths.push(field('25-2', `M0,${-RAD.bullIn * K}A${RAD.bullIn * K},${RAD.bullIn * K} 0 1 1 0,${RAD.bullIn * K}A${RAD.bullIn * K},${RAD.bullIn * K} 0 1 1 0,${-RAD.bullIn * K}Z`));
   // Ausgewähltes Feld zuletzt zeichnen, damit sein Rahmen nicht von Nachbarn verdeckt wird
-  return `<svg viewBox="-208 -208 416 416" class="heat" role="img" aria-label="Trefferbild">
+  return `<svg viewBox="-208 -208 416 416" class="heat" role="img" aria-label="${tr('Trefferbild')}">
     <circle r="${RAD.doubleOut * K + 2}" class="rim"/>
     ${paths.filter(([k]) => k !== sel).map(([, h]) => h).join('')}${paths.filter(([k]) => k === sel).map(([, h]) => h).join('')}${nums}</svg>`;
 }

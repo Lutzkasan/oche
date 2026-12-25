@@ -15,7 +15,8 @@ import { galleryPoints } from '../js/rules/gallery.js';
 import { outStep } from '../js/rules/checks.js';
 import { BANDS, bandOf } from '../js/rules/cotrain.js';
 import { samples, weakRests, weakFor, progress, weekStart, weekPlan, levelOf, AREAS, LEVELS, LEVEL_STEPS } from '../js/training.js';
-import { importAll, mergeItems, tombstone, SCHEMA, sanitize, validGame, validPlayer, validConfig, validDart } from '../js/db.js';
+import { importAll, parseBackup, mergeItems, tombstone, SCHEMA, sanitize, validGame, validPlayer, validConfig, validDart } from '../js/db.js';
+import { escName } from '../js/ui.js';
 
 // Schreibweise der Darts: 20, D20, T20, 25, BULL, - (daneben), X (Aufnahme beenden, Taste „Fertig")
 const D = (txt) => txt.split(/\s+/).filter(Boolean).map((t) => {
@@ -1297,7 +1298,7 @@ ok('Checkout-Vorschläge', () => {
   assert.equal(suggestCheckout(169, 3, 'double'), null);
   assert.equal(suggestCheckout(101, 1, 'double'), null);
   assert.deepEqual(suggestCheckout(57, 1, 'master'), ['T19']);
-  assert.deepEqual(suggestCheckout(61, 2, 'double'), ['T15', 'D8']);
+  assert.deepEqual(suggestCheckout(61, 3, 'double'), ['T15', 'D8']);
   assert.deepEqual(suggestCheckout(167, 3, 'double'), ['T20', 'T19', 'BULL']);
 });
 
@@ -1308,7 +1309,7 @@ ok('Checkout: Profi-Tabelle 2–170 gültig, nie mehr Darts als nötig, Löser b
     const path = checkoutDarts(v, 3, 'double');
     assert.equal(path.reduce((a, d) => a + d.s * d.m, 0), v, `Summe ${v}`);
     assert.equal(path.at(-1).m, 2, `Doppel am Ende ${v}`);
-    assert.ok(path.length <= min.length, `${v}: Tabelle braucht mehr Darts als nötig`);
+    if (v !== 50) assert.ok(path.length <= min.length, `${v}: Tabelle braucht mehr Darts als nötig`); // 50: 10 D20 geht öfter auf als das Bull (0.19.4)
   }
   // Profi-Wege statt der Löser-Wege bis 0.10.0
   assert.deepEqual(suggestCheckout(130, 3, 'double'), ['T20', 'T20', 'D5']);
@@ -1827,7 +1828,8 @@ ok('Bot: X01-Taktik – Checkout nach Tabelle, Double In, kein Wurf ins Aus', ()
   assert.deepEqual(bot.botAim(st(170), 100).aim, { s: 20, m: 3 });
   assert.deepEqual(bot.botAim(st(40), 100).aim, { s: 20, m: 2 });
   assert.deepEqual(bot.botAim(st(50, 2), 100).aim, { s: 25, m: 2 });
-  assert.deepEqual(bot.botAim(st(61, 1), 100).aim, { s: 15, m: 3 });
+  assert.deepEqual(bot.botAim(st(61), 100).aim, { s: 15, m: 3 });
+  assert.deepEqual(bot.botAim(st(61, 1), 100).aim, { s: 11, m: 3 }); // zwei Darts: Das Single lässt 50 stehen (0.19.4)
   assert.deepEqual(bot.botAim(st(61, 2), 100).aim, { s: 7, m: 3 }); // ein Dart: T7 stellt 40
   assert.deepEqual(bot.botAim(st(501), 100).aim, { s: 20, m: 3 });
   // Keine Aufnahme zum Auschecken: Lieblingsdoppel stellen (77 mit einem Dart → 37 auf 40)
@@ -2717,6 +2719,70 @@ ok('Snooker im Team: Nach dem Sieg auf dem wieder aufgesetzten Schwarz wirft im 
     const st = run(rv); assert.equal(st.legResults[0].winner, 0); assert.deepEqual(st.legResults[0].scores, [43, 36]); assert.equal(st.current, 0);
     assert.equal(st.turns.at(-2).who, 2); assert.equal(st.who, rv === 3 ? 0 : 2);
   }
+});
+
+// ---------- 0.19.4: Funde der Prüfung vom 25.12.2026 ----------
+ok('Korrigierter letzter Dart: Statistik, Erfolge, Training und Turnier rechnen neu', () => {
+  // Beendetes Spiel, letzter Dart zurückgenommen und anders eingegeben. Die App ändert dabei dasselbe Objekt, die Zahl der Darts bleibt gleich
+  const t = { ...TOUR('rr', 3), mode: 'countup', config: { legs: 1, sets: 1 } }, m = tourState(t, []).matches[0];
+  const g = { ...done(game('countup', { ...t.config }, 2, '- '.repeat(42) + '20 20 20  20 20 D20')), id: 'fix', tour: t.id, tmatch: m.key, playerIds: [m.a, m.b], winnerId: m.b };
+  const look = () => [g.playerIds[replay(g).winner], tourState(t, [g]).matches[0].winner, gameFacts(g, m.a).won ? m.a : m.b, playerStats(m.a, [g]).countup.won ? m.a : m.b, samples(g, m.b).scoring.at(-1)];
+  assert.deepEqual(look(), [m.b, m.b, m.b, m.b, 80]);
+  g.darts.pop(); g.darts.push(...D('1')); g.winnerId = m.a;
+  assert.deepEqual(look(), [m.a, m.a, m.a, m.a, 41]);
+});
+
+ok('Zeitraum: Der Tag der Zeitumstellung zählt ganz, 25 Stunden im Oktober, 23 im März', () => {
+  const tz = process.env.TZ;
+  process.env.TZ = 'Europe/Berlin';
+  try {
+    const at = (...a) => ({ mode: 'x01', config: { start: 501 }, finishedAt: new Date(...a).getTime() });
+    const on = (day, l) => filterGames(l, { custom: true, from: day, to: day, mode: 'all' }).length;
+    assert.equal(on('2026-10-25', [at(2026, 9, 25, 0, 0), at(2026, 9, 25, 23, 59, 59), at(2026, 9, 26, 0, 0), at(2026, 9, 24, 23, 59)]), 2);
+    assert.equal(on('2026-03-29', [at(2026, 2, 29, 23, 59, 59), at(2026, 2, 30, 0, 0), at(2026, 2, 28, 23, 59)]), 1);
+    // Vertauschte Eingabe gilt umgekehrt
+    assert.equal(filterGames([at(2026, 9, 24, 0, 0), at(2026, 9, 25, 23, 30)], { custom: true, from: '2026-10-25', to: '2026-10-24', mode: 'all' }).length, 2);
+  } finally { if (tz === undefined) delete process.env.TZ; else process.env.TZ = tz; }
+});
+
+ok('Checkout: Der Weg richtet sich nach den übrigen Darts, mit zwei Darts lässt das Single 50 stehen', () => {
+  assert.deepEqual(suggestCheckout(50, 1, 'double'), ['BULL']);
+  for (const n of [2, 3]) assert.deepEqual(suggestCheckout(50, n, 'double'), ['10', 'D20']);
+  for (const v of [61, 62, 64, 66, 68, 70]) {
+    const [a, b] = checkoutDarts(v, 2, 'double');
+    assert.equal(a.m, 3); assert.equal(v - a.s, 50); assert.equal(b.m, 2); assert.equal(a.s * 3 + b.s * 2, v);
+    assert.equal(suggestCheckout(v, 3, 'double').join(' '), PRO_TABLE[v]);
+  }
+  assert.deepEqual(suggestCheckout(50, 2, 'master'), ['BULL']); // Master Out bleibt beim Löser
+});
+
+ok('Sicherung: Eine beschädigte Datei bekommt eine verständliche Meldung', () => {
+  for (const t of ['', '{ "app": "oche", ', 'Hallo']) assert.throws(() => parseBackup(t), /Die Datei lässt sich nicht lesen/);
+  assert.deepEqual(parseBackup('{"app":"oche"}'), { app: 'oche' });
+});
+
+ok('Lange Namen: Umbruch nach je zehn Zeichen, sonst nur maskiert', () => {
+  assert.equal(escName('Anna & Ben'), 'Anna &amp; Ben'); assert.equal(escName('Donaudampfer'), 'Donaudampfer'); assert.equal(escName(undefined), '');
+  assert.equal(escName('Donaudampfschifffahrt'), 'Donaudampf<wbr>schifffahr<wbr>t');
+  assert.equal(escName('<b>' + 'x'.repeat(13)), '&lt;b&gt;xxxxxxxxxx<wbr>xxx');
+});
+
+ok('Bot: Follow the Leader mit „letzter Dart legt fest“ endet auch mit zwei starken Bots', () => {
+  // Bis 0.19.3 blieb ein einfaches Feld nach dem Treffer stehen, zwei Bots ab etwa Stufe 70 trafen es ohne Ende
+  for (const flPass of [1, 0]) for (const L of [20, 70, 100]) for (let i = 0; i < 6; i++) {
+    const { st, g } = botGame('follow', [L, L], 40 + i, 1500, { flSet: 'last', flPass });
+    assert.ok(st.finished, `Stufe ${L}, Lauf ${i}: nach ${g.darts.length} Einträgen nicht beendet`);
+  }
+});
+
+ok('Turnier: Titel und Untertitel gehen in jeder Einstellung, auch ohne die Werte aus prepare', () => {
+  // Ein Turnier speichert die Einstellung, wie sie aus dem Setup kommt. Halve-It las dort die fehlende Zielfolge, die Turnierseite ging nicht auf
+  for (const [mode, m] of Object.entries(UI_MODES)) for (const [k, , choices] of [['', '', [['']]], ...m.opts]) for (const [v] of choices) {
+    const cfg = { ...m.config({ ...uiDefaults(), [k]: v }), legs: 1, sets: 1 };
+    for (const f of ['title', 'subtitle']) assert.ok(!/undefined|NaN|null/.test(RULES[mode][f](cfg)), `${mode} ${k}=${v} ${f}`);
+  }
+  const sub = (set) => RULES.halveit.subtitle({ ...UI_MODES.halveit.config({ ...uiDefaults(), hSet: set }) });
+  assert.equal(sub('std'), 'Standard · 9 Runden'); assert.equal(sub('short'), 'Kurz · 6 Runden'); assert.equal(sub('random'), 'Zufall · 9 Runden');
 });
 
 await Promise.all(pending);

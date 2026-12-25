@@ -46,7 +46,7 @@ import { startOf } from './rules/start.js';
 import { snTable, snIsRed, snValue, snColourName, snOn, snNeedsCall } from './rules/snooker.js';
 import {
   S, MODES, esc, num, pct, tLabel, signed, sumBy, ALL_NUMS, player, pcolor, pname,
-  MARK_SVG, turnSlots, legSetLine, playerGrid, legTurns, roundTrack, posTrack, pips, tiebreakNote, checkoutHint, nameHtml, sides, sideName,
+  MARK_SVG, turnSlots, legSetLine, playerGrid, legTurns, roundTrack, posTrack, pips, tiebreakNote, checkoutHint, nameHtml, escName, sides, sideName,
 } from './ui.js';
 
 export const GROUPS = [['classic', tr('Klassiker')], ['party', tr('Party')], ['training', tr('Training')]];
@@ -139,7 +139,7 @@ function boardBlind(st) {
   const order = cfg.numbers.map((nr, q) => [nr, q]).sort((a, b) => a[0] - b[0]);
   const nums = order.map(([nr, q]) => {
     const out = leg.lives[q] <= 0;
-    return `<div class="bk-num ${out ? 'out' : ''}" style="${out ? `--pc:${pcolor(q)}` : ''}"><b>${nr}</b>${pips(cfg.lives, leg.lives[q])}<small>${out ? esc(pname(q)) : '?'}</small></div>`;
+    return `<div class="bk-num ${out ? 'out' : ''}" style="${out ? `--pc:${pcolor(q)}` : ''}"><b>${nr}</b>${pips(cfg.lives, leg.lives[q])}<small>${out ? escName(pname(q)) : '?'}</small></div>`;
   }).join('');
   return `<div class="bk"><div class="bk-nums" style="--cnt:${order.length}">${nums}</div>
     ${playerGrid(st, (p, pl, active) => {
@@ -153,6 +153,11 @@ function boardBlind(st) {
     })}</div>`;
 }
 
+// Im Stechen nicht mehr dabei: wirft nicht mehr. Bis 0.19.3 zeigte die Karte trotzdem das nächste Ziel und eine Runde zu viel.
+const tbOut = (leg, p) => Boolean(leg.contenders) && !leg.contenders.includes(p);
+// „3/10“: laufende Runde, nach dem Ausscheiden im Stechen die letzte gespielte
+const roundNo = (leg, p) => (tbOut(leg, p) ? `${leg.rounds[p]}/${leg.rounds[p]}` : `${Math.min(leg.rounds[p] + 1, leg.stage)}/${leg.stage}`);
+
 function boardBobs(st) {
   const labels = Array.from({ length: st.cfg.bull ? 21 : 20 }, (_, i) => (i < 20 ? i + 1 : 'B'));
   return playerGrid(st, (p) => {
@@ -163,7 +168,7 @@ function boardBobs(st) {
       cls: out ? 'out' : '',
       body: `<div class="p-rem">${leg.score[p]}</div>
       ${roundTrack(st, p, labels)}
-      <div class="p-meta"><span>${tr('Ziel')} <b>${leg.rounds[p] < leg.stage ? (t === 25 ? 'Bull' : 'D' + t) : '✓'}</b></span><span>${tr('Quote')} <b>${pct(ml.hitRate)}</b></span><span>${tr('Darts')} <b>${st.legDarts[p]}</b></span></div>
+      <div class="p-meta"><span>${tr('Ziel')} <b>${leg.out[p] && !leg.contenders ? '–' : !out && leg.rounds[p] < leg.stage ? (t === 25 ? 'Bull' : 'D' + t) : '✓'}</b></span><span>${tr('Quote')} <b>${pct(ml.hitRate)}</b></span><span>${tr('Darts')} <b>${st.legDarts[p]}</b></span></div>
       ${leg.out[p] && !leg.contenders ? '<div class="p-note">' + tr('Raus, unter 0') + '</div>' : tiebreakNote(st, p)}`,
     };
   });
@@ -173,12 +178,12 @@ function boardHalveit(st) {
   const labels = st.cfg.targets.map((t) => (t === 'B' || t === 'DB' ? 'B' : t));
   return playerGrid(st, (p) => {
     const leg = st.leg, ml = matchLine(st, p);
-    const out = leg.contenders && !leg.contenders.includes(p);
+    const out = tbOut(leg, p);
     return {
       cls: out ? 'out' : '',
       body: `<div class="p-rem">${leg.score[p]}</div>
       ${roundTrack(st, p, labels)}
-      <div class="p-meta"><span>${tr('Ziel')} <b>${leg.rounds[p] < leg.stage ? halveLabel(halveTarget(leg, p, st.cfg)) : '✓'}</b></span><span>${tr('Quote')} <b>${pct(ml.hitRate)}</b></span><span>${tr('Halbiert')} <b>${ml.halved}</b></span></div>
+      <div class="p-meta"><span>${tr('Ziel')} <b>${!out && leg.rounds[p] < leg.stage ? halveLabel(halveTarget(leg, p, st.cfg)) : '✓'}</b></span><span>${tr('Quote')} <b>${pct(ml.hitRate)}</b></span><span>${tr('Halbiert')} <b>${ml.halved}</b></span></div>
       ${tiebreakNote(st, p)}`,
     };
   });
@@ -187,12 +192,12 @@ function boardHalveit(st) {
 function boardC121(st) {
   return playerGrid(st, (p, pl, active) => {
     const leg = st.leg, cfg = st.cfg;
-    const done = leg.rounds[p] >= leg.stage;
+    const out = tbOut(leg, p), done = out || leg.rounds[p] >= leg.stage;
     const lock = leg.floor[p] > cfg.start ? ` · ${tr('gesichert')} ${leg.floor[p]}` : '';
     return {
-      cls: leg.contenders && !leg.contenders.includes(p) ? 'out' : '',
+      cls: out ? 'out' : '',
       body: `<div class="p-rem">${done ? '✓' : `<span class="p-lbl">${tr('Ziel')} ${leg.target[p]}${lock}</span>${leg.rem[p]}`}</div>
-      <div class="p-meta"><span>${tr('Versuch')} <b>${Math.min(leg.rounds[p] + 1, leg.stage)}/${leg.stage}</b></span><span>${tr('Darts')} <b>${leg.attemptDarts[p]}/${cfg.turns * 3}</b></span><span>${tr('Bestes')} <b>${leg.best[p] || '–'}</b></span><span>${tr('Checks')} <b>${leg.checks[p]}</b></span></div>
+      <div class="p-meta"><span>${tr('Versuch')} <b>${roundNo(leg, p)}</b></span><span>${tr('Darts')} <b>${leg.attemptDarts[p]}/${cfg.turns * 3}</b></span><span>${tr('Bestes')} <b>${leg.best[p] || '–'}</b></span><span>${tr('Checks')} <b>${leg.checks[p]}</b></span></div>
       ${tiebreakNote(st, p)}`,
       after: active ? checkoutHint(suggestCheckout(leg.rem[p], 3 - st.turn.darts.length, 'double')) : '',
     };
@@ -203,10 +208,10 @@ function boardC121(st) {
 function boardCotrain(st) {
   const show = S.coHint ?? st.cfg.hint;
   return playerGrid(st, (p, pl, active) => {
-    const leg = st.leg, ml = matchLine(st, p), done = leg.rounds[p] >= leg.stage, turns = legTurns(st, p);
+    const leg = st.leg, ml = matchLine(st, p), out = tbOut(leg, p), done = out || leg.rounds[p] >= leg.stage, turns = legTurns(st, p);
     const cells = Array.from({ length: st.cfg.count }, (_, i) => `<i class="${i < leg.rounds[p] ? (turns[i]?.infos.some((x) => x.checkout) ? 'on' : 'miss') : i === leg.rounds[p] && active ? 'cur' : ''}">${i < leg.rounds[p] || (i === leg.rounds[p] && active) ? st.cfg.targets[i] : '·'}</i>`).join('');
     return {
-      cls: leg.contenders && !leg.contenders.includes(p) ? 'out' : '',
+      cls: out ? 'out' : '',
       body: `<div class="p-rem">${done ? '✓' : `<span class="p-lbl">${tr('Checke')} ${leg.target[p]}</span>${leg.rem[p]}`}</div>
       <div class="track co-track">${cells}</div>
       <div class="p-meta"><span>${tr('Gecheckt')} <b>${leg.checks[p]}/${leg.rounds[p]}</b></span><span>${tr('Quote')} <b>${pct(ml.rate)}</b></span></div>
@@ -237,11 +242,11 @@ function boardGallery(st) {
   const { out, over } = galleryOut(st.cfg);
   return playerGrid(st, (p, pl, active) => {
     const leg = st.leg, ml = matchLine(st, p);
-    const done = leg.rounds[p] >= leg.stage;
+    const gone = tbOut(leg, p), done = gone || leg.rounds[p] >= leg.stage; // out ist hier die Finish-Regel
     return {
-      cls: leg.contenders && !leg.contenders.includes(p) ? 'out' : '',
+      cls: gone ? 'out' : '',
       body: `<div class="p-rem">${done ? '✓' : `<span class="p-lbl">${tr('Ziel')} ${leg.target[p]}</span>${leg.rem[p]}`}</div>
-      <div class="p-meta"><span>${tr('Punkte')} <b>${leg.score[p]}</b></span><span>${tr('Versuch')} <b>${Math.min(leg.rounds[p] + 1, leg.stage)}/${leg.stage}</b></span><span>${tr('Darts')} <b>${leg.attemptDarts[p]}/9</b></span><span>${tr('Checks')} <b>${ml.checks}</b></span></div>
+      <div class="p-meta"><span>${tr('Punkte')} <b>${leg.score[p]}</b></span><span>${tr('Versuch')} <b>${roundNo(leg, p)}</b></span><span>${tr('Darts')} <b>${leg.attemptDarts[p]}/9</b></span><span>${tr('Checks')} <b>${ml.checks}</b></span></div>
       ${tiebreakNote(st, p)}`,
       after: !active ? '' : over === 'under' ? underHint(leg.rem[p], out) : checkoutHint(suggestCheckout(leg.rem[p], 3 - st.turn.darts.length, out)),
     };
@@ -286,7 +291,7 @@ const hunting = (st) => Boolean(st.turn && st.leg.target && (st.turn.darts.lengt
 function boardFollow(st) {
   const leg = st.leg;
   const t = leg.target;
-  const head = t ? `<span class="p-lbl">${tr('Ziel')}</span><b>${dartLabel(t)}</b><small>${tr('von {x}', { x: esc(pname(leg.setter)) })}</small>` : '<span class="p-lbl">' + tr('Ziel') + '</span><b>?</b><small>' + tr('wird festgelegt') + '</small>';
+  const head = t ? `<span class="p-lbl">${tr('Ziel')}</span><b>${dartLabel(t)}</b><small>${tr('von {x}', { x: escName(pname(leg.setter)) })}</small>` : '<span class="p-lbl">' + tr('Ziel') + '</span><b>?</b><small>' + tr('wird festgelegt') + '</small>';
   return `<div class="follow"><div class="ftarget">${head}</div>${playerGrid(st, (p, pl, active) => {
     const out = leg.lives[p] <= 0;
     let note = out ? tr('Raus') : '';
@@ -306,17 +311,16 @@ function boardFollow(st) {
 function boardGolf(st) {
   return playerGrid(st, (p) => {
     const leg = st.leg, turns = legTurns(st, p), done = leg.rounds[p];
-    const cnt = Math.max(leg.stage, done + (st.current === p ? 1 : 0));
+    const out = tbOut(leg, p), cnt = out ? done : Math.max(leg.stage, done + (st.current === p ? 1 : 0));
     const cells = Array.from({ length: cnt }, (_, i) => {
       if (i < done) { const s = turns[i]?.strokes; return `<i class="${s === 1 ? 'ace' : s <= 3 ? 'on' : 'miss'}">${s}</i>`; }
       return `<i class="${i === done && st.current === p && !st.finished ? 'cur' : ''}">${tLabel(golfTarget(i + 1))}</i>`;
     }).join('');
-    const out = leg.contenders && !leg.contenders.includes(p);
     return {
       cls: out ? 'out' : '',
       body: `<div class="p-rem">${leg.strokes[p]}<span class="p-unit">${tr('Schläge')}</span></div>
       <div class="track" style="--cnt:${cnt}">${cells}</div>
-      <div class="p-meta"><span>${tr('Loch')} <b>${done < leg.stage || leg.contenders ? tLabel(golfTarget(golfHole(leg, p))) : '✓'}</b></span><span>${tr('Ø/Loch')} <b>${num(matchLine(st, p).perHole)}</b></span><span>${tr('Hole in One')} <b>${matchLine(st, p).aces}</b></span></div>
+      <div class="p-meta"><span>${tr('Loch')} <b>${!out && (done < leg.stage || leg.contenders) ? tLabel(golfTarget(golfHole(leg, p))) : '✓'}</b></span><span>${tr('Ø/Loch')} <b>${num(matchLine(st, p).perHole)}</b></span><span>${tr('Hole in One')} <b>${matchLine(st, p).aces}</b></span></div>
       ${tiebreakNote(st, p)}`,
     };
   });
@@ -364,12 +368,12 @@ function boardGotcha(st) {
 const jdcVisitLabel = (v) => (v.kind === 'sh' ? String(v.n) : v.kind === 'dbl' ? v.dbl.map((t) => (t === 25 ? 'Bull' : 'D' + t)).join(' ') : 'Bull');
 function boardJdc(st) {
   return playerGrid(st, (p) => {
-    const leg = st.leg, ml = matchLine(st, p), done = leg.rounds[p] >= leg.stage && !leg.contenders;
+    const leg = st.leg, ml = matchLine(st, p), out = tbOut(leg, p), done = out || (leg.rounds[p] >= leg.stage && !leg.contenders);
     const v = jdcVisit(leg, p, st.cfg);
     return {
-      cls: leg.contenders && !leg.contenders.includes(p) ? 'out' : '',
+      cls: out ? 'out' : '',
       body: `<div class="p-rem">${leg.score[p]}</div>
-      <div class="p-meta"><span>${tr('Teil')} <b>${done ? '✓' : v.part || tr('Stechen')}</b></span><span>${tr('Ziel')} <b>${done ? '–' : jdcVisitLabel(v)}</b></span><span>${tr('Runde')} <b>${Math.min(leg.rounds[p] + 1, leg.stage)}/${leg.stage}</b></span></div>
+      <div class="p-meta"><span>${tr('Teil')} <b>${done ? '✓' : v.part || tr('Stechen')}</b></span><span>${tr('Ziel')} <b>${done ? '–' : jdcVisitLabel(v)}</b></span><span>${tr('Runde')} <b>${roundNo(leg, p)}</b></span></div>
       <div class="p-meta"><span>${tr('Teil 1')} <b>${leg.parts[p][1]}</b></span><span>${tr('Teil 2')} <b>${leg.parts[p][2]}</b></span><span>${tr('Teil 3')} <b>${leg.parts[p][3]}</b></span>${st.cfg.reps === 1 && !st.base.team ? `<span>${tr('Stufe')} <b>${jdcGrade(leg.score[p])}</b></span>` : ''}</div>
       ${tiebreakNote(st, p)}`,
     };
@@ -381,8 +385,8 @@ function boardBaseball(st) {
   const labels = Array.from({ length: INNINGS }, (_, i) => i + 1);
   return playerGrid(st, (p) => {
     const leg = st.leg, ml = matchLine(st, p);
-    const out = leg.contenders && !leg.contenders.includes(p);
-    const next = leg.rounds[p] < leg.stage ? tLabel(baseballTarget(leg.rounds[p] + 1, st.cfg)) : '✓';
+    const out = tbOut(leg, p);
+    const next = !out && leg.rounds[p] < leg.stage ? tLabel(baseballTarget(leg.rounds[p] + 1, st.cfg)) : '✓';
     return {
       cls: out ? 'out' : '',
       body: `<div class="p-rem">${leg.score[p]}<span class="p-unit">${tr('Runs')}</span></div>
@@ -439,7 +443,7 @@ function boardSteeples(st) {
 function warRoundsCell(st, f) {
   const leg = st.leg, o = leg.owner[f];
   const counts = sides(S.game).map((_, q) => (leg.prog[q][f] ? `<i style="--pc:${pcolor(q)}">${leg.prog[q][f]}</i>` : '')).join('');
-  return `<div class="w-cell ${o >= 0 ? 'own' : ''}" ${o >= 0 ? `style="--pc:${pcolor(o)}"` : ''}><b>${f === 25 ? 'Bull' : f}</b>${o >= 0 ? `<em>${esc(pname(o))}</em>` : ''}${counts ? `<small>${counts}</small>` : ''}</div>`;
+  return `<div class="w-cell ${o >= 0 ? 'own' : ''}" ${o >= 0 ? `style="--pc:${pcolor(o)}"` : ''}><b>${f === 25 ? 'Bull' : f}</b>${o >= 0 ? `<em>${escName(pname(o))}</em>` : ''}${counts ? `<small>${counts}</small>` : ''}</div>`;
 }
 
 // War: Felder mit Halter, Stärke und Stand der Eroberung. Gesichert ist ein Feld, wenn niemand mehr zurückerobern darf.
@@ -465,7 +469,7 @@ function boardWar(st) {
 function boardWarRounds(st, fields) {
   const leg = st.leg;
   const heads = sides(S.game).map((pl, p) => {
-    const active = st.current === p && !st.finished, out = leg.contenders && !leg.contenders.includes(p);
+    const active = st.current === p && !st.finished, out = tbOut(leg, p);
     return `<span class="c-player ${active ? 'active' : ''} ${out ? 'out' : ''}" style="--pc:${pl.color}"><b>${sideName(st, p, pl)}</b><em>${warScore(leg, p)}</em><small>${legSetLine(st, p) || `${tr('Runde')} ${Math.min(leg.rounds[p] + 1, leg.stage)}/${leg.stage}`}</small></span>`;
   }).join('');
   return `<div class="war"><div class="tt-heads" style="--n:${st.n}">${heads}</div>
@@ -493,7 +497,7 @@ function boardCountup(st) {
   return playerGrid(st, (p) => {
     const leg = st.leg, ml = matchLine(st, p);
     return {
-      cls: leg.contenders && !leg.contenders.includes(p) ? 'out' : '',
+      cls: tbOut(leg, p) ? 'out' : '',
       body: `<div class="p-rem">${leg.score[p]}</div>
       ${roundTrack(st, p, labels, (t) => t && t.points > 0)}
       <div class="p-meta"><span>${tr('Ø/Runde')} <b>${num(ml.ppr)}</b></span><span>${tr('Darts')} <b>${st.legDarts[p]}</b></span></div>
@@ -640,11 +644,11 @@ function boardSnooker(st) {
     <div class="sc-head">${head}</div>${call}
     ${playerGrid(st, (p) => {
       const ml = matchLine(st, p);
-      const out = (leg.contenders && !leg.contenders.includes(p)) || (leg.phase === 'respot' && !leg.pool.includes(p));
+      const out = tbOut(leg, p) || (leg.phase === 'respot' && !leg.pool.includes(p));
       return {
         cls: out ? 'out' : '',
         body: `<div class="p-rem">${leg.score[p]}<span class="p-unit">${tr('Punkte')}</span></div>
-        <div class="p-meta"><span>${tr('Höchstes Break')} <b>${leg.best[p]}</b></span>${tm ? `<span>${tr('Runde')} <b>${Math.min(leg.rounds[p] + 1, leg.stage)}/${leg.stage}</b></span>` : `<span>${tr('Fouls')} <b>${ml.fouls}</b></span>`}</div>
+        <div class="p-meta"><span>${tr('Höchstes Break')} <b>${leg.best[p]}</b></span>${tm ? `<span>${tr('Runde')} <b>${roundNo(leg, p)}</b></span>` : `<span>${tr('Fouls')} <b>${ml.fouls}</b></span>`}</div>
         ${tm ? tiebreakNote(st, p) : ''}`,
       };
     })}</div>`;
@@ -798,7 +802,7 @@ Object.assign(MODES, {
     homeScore: (st, p) => (st.leg.lives[p] > 0 ? tr('im Spiel') : tr('raus')),
     col: [tr('−Leben'), (ml) => ml.taken],
     // Am Leg-Ende ist st.cfg schon das nächste Leg. Die aufgedeckten Zahlen stehen beim beendeten Leg.
-    overlaySub: (st) => `<p class="ov-sub">${tr('Zahlen:')} ${sides(S.game).map((_, q) => `${esc(pname(q))} ${st.legResults.at(-1).cfg.numbers[q]}`).join(' · ')}</p>`,
+    overlaySub: (st) => `<p class="ov-sub">${tr('Zahlen:')} ${sides(S.game).map((_, q) => `${escName(pname(q))} ${st.legResults.at(-1).cfg.numbers[q]}`).join(' · ')}</p>`,
     stats: (b, h) => `<div class="stats">
       ${h.tile(tr('Doppeltreffer'), pct(b.hitRate), tr('{a} von {b} Darts auf Zahlen im Spiel', { a: b.hits, b: b.darts }))}
       ${h.tile(tr('Leben genommen'), b.taken, tr('{a} je Leg', { a: num(b.takenPerLeg, 1) }))}
@@ -1103,7 +1107,7 @@ Object.assign(MODES, {
     turnSum: (t) => { const c = t.infos.filter((x) => x.capture !== undefined).length; return c ? '+' + c : sumBy(t, 'marks') + ' M'; },
     homeScore: (st, p) => warScore(st.leg, p) + (st.leg.pts ? tr(' Punkte') : tr(' Felder')),
     col: (st) => (st.leg.pts ? [tr('Punkte'), (ml) => ml.points] : [tr('Felder'), (ml) => ml.fields]),
-    overlaySub: (st) => `<p class="ov-sub">${st.leg.pts ? tr('Punkte') : tr('Felder')}: ${sides(S.game).map((_, q) => `${esc(pname(q))} ${st.legResults.at(-1).scores[q]}`).join(' · ')}</p>`,
+    overlaySub: (st) => `<p class="ov-sub">${st.leg.pts ? tr('Punkte') : tr('Felder')}: ${sides(S.game).map((_, q) => `${escName(pname(q))} ${st.legResults.at(-1).scores[q]}`).join(' · ')}</p>`,
     stats: (w, h) => `<div class="stats">
       ${h.tile(tr('Ø Felder je Leg'), num(w.fieldsPerLeg, 1), tr('{a} Legs nach Feldern', { a: w.fieldLegs }))}
       ${w.pointLegs ? h.tile(tr('Ø Punkte je Leg'), num(w.pointsPerLeg, 1), tr('{a} Legs nach Punktwert', { a: w.pointLegs })) : ''}
@@ -1126,7 +1130,7 @@ Object.assign(MODES, {
     turnSum: (t) => (t.infos[0]?.role === 'stopper' ? '× ' + t.infos.filter((x) => x.closes).length : String(sumBy(t, 'pts'))),
     homeScore: (st, p) => st.leg.score[p],
     col: [tr('Punkte'), (ml) => ml.score],
-    overlaySub: (st) => `<p class="ov-sub">${tr('Scorer-Punkte:')} ${sides(S.game).map((_, q) => `${esc(pname(q))} ${st.legResults.at(-1).scores[q]}`).join(' · ')}</p>`,
+    overlaySub: (st) => `<p class="ov-sub">${tr('Scorer-Punkte:')} ${sides(S.game).map((_, q) => `${escName(pname(q))} ${st.legResults.at(-1).scores[q]}`).join(' · ')}</p>`,
     stats: (sc, h) => `<div class="stats">
       ${h.tile(tr('Ø Punkte als Scorer'), num(sc.avgScore, 0), trn(sc.finishedLegs, '1 Leg', '{n} Legs'))}
       ${h.tile(tr('Bestwert'), sc.bestScore ?? '–')}
@@ -1174,7 +1178,7 @@ Object.assign(MODES, {
     homeScore: (st, p) => st.leg.score[p],
     col: [tr('Höchstes Break'), (ml) => ml.best],
     bar: (st) => (st.turn && st.cfg.variant === 'tm' ? `${st.leg.contenders ? tr('Stechen') : `${tr('Runde')} ${st.leg.rounds[st.current] + 1}<small>${tr('von {x}', { x: st.leg.stage })}</small>`}` : ''),
-    overlaySub: (st) => `<p class="ov-sub">${tr('Punkte:')} ${sides(S.game).map((_, q) => `${esc(pname(q))} ${st.legResults.at(-1).scores[q]}`).join(' · ')}</p>`,
+    overlaySub: (st) => `<p class="ov-sub">${tr('Punkte:')} ${sides(S.game).map((_, q) => `${escName(pname(q))} ${st.legResults.at(-1).scores[q]}`).join(' · ')}</p>`,
     stats: (sn, h) => `<div class="stats">
       ${h.tile(tr('Ø Punkte'), num(sn.avgScore, 0), trn(sn.finishedLegs, '1 Leg', '{n} Legs'))}
       ${h.tile(tr('Bestwert'), sn.bestScore ?? '–')}
@@ -1200,7 +1204,7 @@ Object.assign(MODES, {
     homeScore: (st, p) => st.leg.runs[p] + tr(' Runs'),
     col: [tr('Runs'), (ml) => ml.runs],
     bar: engcricketBar,
-    overlaySub: (st) => `<p class="ov-sub">${tr('Runs')}: ${sides(S.game).map((_, q) => `${esc(pname(q))} ${st.legResults.at(-1).scores[q]}`).join(' · ')}</p>`,
+    overlaySub: (st) => `<p class="ov-sub">${tr('Runs')}: ${sides(S.game).map((_, q) => `${escName(pname(q))} ${st.legResults.at(-1).scores[q]}`).join(' · ')}</p>`,
     stats: (e, h) => `<div class="stats">
       ${h.tile(tr('Ø Runs je Schlagrunde'), num(e.runsPerTurn, 1), trn(e.batTurns, '1 Runde', '{n} Runden'))}
       ${h.tile(tr('Beste Schlagrunde'), e.bestTurn ?? '–')}
@@ -1270,7 +1274,7 @@ Object.assign(MODES, {
     homeScore: (st, p) => `${st.leg.games[p]} (${tnCall(st.leg, p)})`,
     col: [tr('Asse'), (ml) => ml.aces],
     bar: tennisBar,
-    overlaySub: (st) => `<p class="ov-sub">${sides(S.game).map((_, q) => `${esc(pname(q))} ${st.legResults.at(-1).scores[q]}`).join(' · ')}</p>`,
+    overlaySub: (st) => `<p class="ov-sub">${sides(S.game).map((_, q) => `${escName(pname(q))} ${st.legResults.at(-1).scores[q]}`).join(' · ')}</p>`,
     stats: (t, h) => `<div class="stats">
       ${h.tile(tr('Punkte bei Aufschlag'), pct(t.serveRate), tr('{a} von {b}', { a: t.servesWon, b: t.serves }))}
       ${h.tile(tr('Punkte bei Rückschlag'), pct(t.returnRate), tr('{a} von {b}', { a: t.returnsWon, b: t.returns }))}

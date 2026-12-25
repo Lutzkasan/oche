@@ -11,7 +11,7 @@
 //
 // Plan: gilt von Montag bis Sonntag und rechnet nur mit Spielen von vor Montag, damit er sich in der Woche nicht verschiebt.
 // ANNAHMEN (nicht gefragt): fünf Übungen je Woche, der schwächste Bereich zweimal, die anderen einmal. Bots bekommen keinen Plan.
-import { hasPlay, replayCached, ownStart } from './stats.js';
+import { hasPlay, replayCached, ownStart, dartsMark, sameDarts } from './stats.js';
 import { bandOf, BANDS, bandsFor, WEAK_MAX } from './rules/cotrain.js';
 
 // last = höchstens so viele Versuche bilden den aktuellen Wert, min = ab so vielen zählt er. drill: Übung nach Wert, modes: was als erledigt zählt
@@ -27,7 +27,7 @@ export const LEVEL_STEPS = [1, 10, 20, 30, 40, 50, 60, 70, 80, 90, 100];
 export const LEVELS = {
   scoring: [34.2, 39.0, 45.7, 53.6, 62.3, 72.3, 82.0, 91.7, 101.2, 110.8, 120.4],
   doubles: [0.028, 0.055, 0.094, 0.135, 0.183, 0.229, 0.270, 0.323, 0.382, 0.443, 0.509],
-  checkout: [0.011, 0.026, 0.063, 0.109, 0.163, 0.234, 0.297, 0.372, 0.452, 0.532, 0.626],
+  checkout: [0.011, 0.028, 0.062, 0.111, 0.169, 0.245, 0.312, 0.392, 0.469, 0.558, 0.639],
   aim: [0.235, 0.379, 0.547, 0.663, 0.756, 0.845, 0.902, 0.948, 0.978, 0.992, 0.999],
 };
 export function levelOf(area, value) {
@@ -43,7 +43,7 @@ const cache = new WeakMap();
 export function samples(g, id) {
   if (g.status !== 'finished' || g.excluded || !g.playerIds.includes(id) || !hasPlay(g, id)) return null;
   let c = cache.get(g);
-  if (!c || c.len !== g.darts.length) cache.set(g, c = { len: g.darts.length, by: new Map() });
+  if (!sameDarts(c, g)) cache.set(g, c = { ...dartsMark(g), by: new Map() });
   if (!c.by.has(id)) c.by.set(id, read(g, id));
   return c.by.get(id);
 }

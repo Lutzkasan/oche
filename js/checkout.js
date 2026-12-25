@@ -9,7 +9,6 @@
 import { ALL_DARTS, GATE, value } from './rules/x01.js';
 import { dartLabel } from './engine.js';
 
-
 export const PRO_TABLE = {
   170: 'T20 T20 BULL', 167: 'T20 T19 BULL', 164: 'T20 T18 BULL', 161: 'T20 T17 BULL', 160: 'T20 T20 D20',
   158: 'T20 T20 D19', 157: 'T20 T19 D20', 156: 'T20 T20 D18', 155: 'T20 T19 D19', 154: 'T20 T18 D20',
@@ -43,7 +42,15 @@ const parse = (t) => {
   const m = t[0] === 'T' ? 3 : t[0] === 'D' ? 2 : 1;
   return { s: Number(m === 1 ? t : t.slice(1)), m };
 };
-const PRO = Object.fromEntries(Object.entries(PRO_TABLE).map(([k, v]) => [k, v.split(' ').map(parse)]));
+const way = (t) => t.split(' ').map(parse);
+const PRO = Object.fromEntries(Object.entries(PRO_TABLE).map(([k, v]) => [k, way(v)]));
+// Wege, die von der Zahl der übrigen Darts abhängen (ab 0.19.4). Bei 50 ist das Bull nur mit dem letzten Dart der beste Weg, davor geht
+// 10 D20 öfter auf. Bei den übrigen Resten lässt mit genau zwei Darts auch das Single einen Finish stehen, 50 aufs Bull. Mit dem
+// Wurfmodell der Bots gerechnet steigt die Checkout-Quote dort auf das Zwei- bis Dreifache.
+const BY_DARTS = {
+  2: { 50: way('10 D20'), 61: way('T11 D14'), 62: way('T12 D13'), 64: way('T14 D11'), 66: way('T16 D9'), 68: way('T18 D7'), 70: way('T20 D5') },
+  3: { 50: way('10 D20') },
+};
 
 const DOUBLE_PREF = [20, 16, 8, 18, 12, 10, 4, 25, 14, 6, 2, 19, 17, 15, 13, 11, 9, 7, 5, 3, 1];
 
@@ -65,7 +72,7 @@ const cache = new Map();
 export function checkoutDarts(rem, dartsLeft, out) {
   const key = `${rem}|${dartsLeft}|${out}`;
   if (cache.has(key)) return cache.get(key);
-  const pro = out === 'double' && PRO[rem];
+  const pro = out === 'double' && (BY_DARTS[dartsLeft]?.[rem] || PRO[rem]);
   const res = pro && pro.length <= dartsLeft ? pro : solve(rem, dartsLeft, out);
   cache.set(key, res);
   return res;

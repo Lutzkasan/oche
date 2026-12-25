@@ -41,6 +41,10 @@ const HIT = {
 export const halveHit = (t, d) => (HIT[t] ? HIT[t](d) : d.s === Number(t));
 const halvePts = (t, d) => (t === '25' ? 25 : d.s * d.m);
 
+// Zahl der Runden für den Untertitel. Ein Turnier speichert nur die Einstellung, die Zielfolge schreibt erst das einzelne
+// Spiel aus (prepare in modes.js). „Zufall“ hat so viele Runden wie „Standard“.
+const halveRounds = (cfg) => cfg.targets?.length || (HALVE_SETS[cfg.set] || HALVE_SETS.std).length;
+
 // Ziel der nächsten Runde von p, im Stechen Bull
 export const halveTarget = (leg, p, cfg) => (leg.contenders ? 'B' : cfg.targets[leg.rounds[p]] ?? 'B');
 
@@ -51,7 +55,7 @@ export const halveKey = (t) => (t === 'D' || t === 'T' ? null : /^\d+$/.test(t) 
 export const halveit = {
   id: 'halveit',
   title: () => 'Halve-It',
-  subtitle: (cfg) => `${{ std: tr('Standard'), short: tr('Kurz'), random: tr('Zufall') }[cfg.set] || tr('Eigene Folge')} · ${trn(cfg.targets.length, '1 Runde', '{n} Runden')}${cfg.round === 'down' ? ' · ' + tr('abgerundet') : ''}`,
+  subtitle: (cfg) => `${{ std: tr('Standard'), short: tr('Kurz'), random: tr('Zufall') }[cfg.set] || tr('Eigene Folge')} · ${trn(halveRounds(cfg), '1 Runde', '{n} Runden')}${cfg.round === 'down' ? ' · ' + tr('abgerundet') : ''}`,
   defaults: { set: 'std', round: 'up' },
   // Nur „Zufall" lost je Leg neu. Bermuda erbt draw und hat kein set, bekommt also nichts Neues.
   draw: (cfg, n, rnd) => (cfg.set === 'random' ? { targets: drawHalveTargets(rnd) } : {}),

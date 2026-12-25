@@ -24,12 +24,17 @@ const hitsOf = (ctx) => ctx.myDarts.filter((d) => d.hit).length;
 const push = (acc, ctx, value) => { if (ctx.finished && value != null && !Number.isNaN(value)) acc.history.push({ at: ctx.g.finishedAt, value, won: ctx.won }); };
 
 // Replays je Spiel zwischenspeichern: Filterleiste und Kennzahlen fragen dieselben Spiele ab.
+// Darts ändern sich nur am Ende der Liste, durch Anhängen und Zurücknehmen. Länge und letzter Eintrag erkennen deshalb jede
+// Änderung. Bis 0.19.3 zählte nur die Länge: In Spielen mit fester Zahl Darts blieb ein korrigierter letzter Dart bis zum
+// Neustart unbemerkt, und Statistik, Erfolge und Turnier rechneten mit dem falschen Sieger weiter.
+export const dartsMark = (g) => ({ len: g.darts.length, last: g.darts.at(-1) });
+export const sameDarts = (c, g) => Boolean(c) && c.len === g.darts.length && c.last === g.darts.at(-1);
 const cache = new WeakMap();
 export function replayCached(g) {
   const c = cache.get(g);
-  if (c && c.len === g.darts.length) return c.st;
+  if (sameDarts(c, g)) return c.st;
   const st = replay(g);
-  cache.set(g, { len: g.darts.length, st });
+  cache.set(g, { ...dartsMark(g), st });
   return st;
 }
 
@@ -635,13 +640,14 @@ export function playerStats(playerId, games) {
 // von der Wertung ausgenommen wird.
 export const gameTime = (g) => g.finishedAt || g.darts?.at(-1)?.t || g.createdAt || g.updatedAt || 0;
 
-// Kalendertag 'JJJJ-MM-TT' als Zeitspanne in Ortszeit: Beginn des Tages bis Ende des Tages
-const dayStart = (iso) => { const [y, m, d] = iso.split('-').map(Number); return new Date(y, m - 1, d).getTime(); };
+// Kalendertag 'JJJJ-MM-TT' in Ortszeit: Beginn und letzte Millisekunde. Das Ende folgt aus dem Beginn des nächsten Tages, denn ein Tag
+// hat bei der Zeitumstellung 23 oder 25 Stunden. Bis 0.19.3 fehlte am letzten Sonntag im Oktober die Stunde vor Mitternacht.
+const dayStart = (iso, add = 0) => { const [y, m, d] = iso.split('-').map(Number); return new Date(y, m - 1, d + add).getTime(); };
+const dayEnd = (iso) => dayStart(iso, 1) - 1;
 export function rangeOf(filter, now = Date.now()) {
   if (filter.custom) {
-    const from = filter.from ? dayStart(filter.from) : -Infinity;
-    const to = filter.to ? dayStart(filter.to) + 864e5 - 1 : Infinity;
-    return from <= to ? [from, to] : [to - 864e5 + 1, from + 864e5 - 1]; // vertauschte Eingabe gilt umgekehrt
+    const [a, b] = filter.from && filter.to && filter.from > filter.to ? [filter.to, filter.from] : [filter.from, filter.to]; // vertauschte Eingabe gilt umgekehrt
+    return [a ? dayStart(a) : -Infinity, b ? dayEnd(b) : Infinity];
   }
   return [filter.days ? now - filter.days * 864e5 : -Infinity, Infinity];
 }

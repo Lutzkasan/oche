@@ -19,7 +19,7 @@ export const S = {
   game: null, st: null, mult: 1, small: false, call: null, overlaySeen: -1,
   setup: null, gameSetup: null, tourSetup: null, tourId: null, statsFor: null, statsTab: 'player', duel: null, duelBig: false, newColor: COLORS[0],
   statsFilter: null, heatSel: null,
-  persisted: null, lastExport: null,
+  persisted: null, lastExport: null, update: null,
   prefs: { speech: false }, newBotLevel: 40, newBotColor: COLORS[0], botPaused: false,
   coHint: null, planGame: null,
   // Einträge, die sich nicht lesen lassen. Sie bleiben im Speicher und in jeder Sicherung, die App überspringt sie.
@@ -43,8 +43,12 @@ export const pcolor = (p) => sideOf(S.game, p).color;
 // Bot-Symbol (ab 0.11.1, Wunsch des Nutzers): Roboterkopf, Ohren und Antennenkugel in der Farbe des Bots.
 // Ersetzt das Emoji 🤖 aus 0.11.0. Farben stammen aus COLORS und sind geprüft (db.js), daher direkt im SVG.
 export const botIcon = (pl) => `<svg class="boticon" viewBox="0 0 24 24" role="img" aria-label="Bot"><rect x="0.8" y="9" width="3.4" height="7.5" rx="1.4" fill="${pl.color}"/><rect x="19.8" y="9" width="3.4" height="7.5" rx="1.4" fill="${pl.color}"/><path d="M12 3v3" stroke="#cfd6d3" stroke-width="1.6"/><circle cx="12" cy="2.6" r="1.9" fill="${pl.color}"/><rect x="4" y="5.6" width="16" height="15" rx="4" fill="#cfd6d3"/><circle cx="9" cy="12" r="1.9" fill="#14181a"/><circle cx="15" cy="12" r="1.9" fill="#14181a"/><rect x="8.5" y="16" width="7" height="1.8" rx=".9" fill="#14181a"/></svg>`;
+// Namen von Profilen und Turnieren als HTML (ab 0.19.4). Ein Name ohne Leerzeichen schob auf dem Handy die ganze Ansicht zur Seite.
+// <wbr> erlaubt den Umbruch nach je zehn Zeichen, genutzt wird er nur, wenn es eng ist. Das Zeichen U+200B steht vor esc dafür ein,
+// sonst zerfiele zum Beispiel &amp;.
+export const escName = (s) => esc(String(s ?? '').replace(/[\p{L}\p{N}_.]{13,}/gu, (w) => w.replace(/.{10}(?=.)/gsu, '$&\u200b'))).replaceAll('\u200b', '<wbr>');
 // Name als HTML, Bots mit Symbol davor. Teams haben kein bot-Feld, ihre Mitglieder zeigt sideName.
-export const nameHtml = (pl) => (pl.bot ? botIcon(pl) : '') + esc(pl.name);
+export const nameHtml = (pl) => (pl.bot ? botIcon(pl) : '') + escName(pl.name);
 // Seite p eines Spiels (ab 0.12.0): ohne Teams der Spieler, mit Teams { name „Anna & Ben“, color der ersten, members }.
 // Regeln, Brett und Ergebnis zählen in Seiten, Statistik und Bots in Spielern (engine.js, who).
 export const sideIds = (g, p) => (Array.isArray(g.config.team) ? g.playerIds.filter((_, i) => g.config.team[i] === p) : [g.playerIds[p]]);
@@ -95,16 +99,15 @@ export function dialog({ title, text = '', html = '', input = null, cls = '', bu
 }
 
 // Meldungen stapeln sich in einer Spalte. Einzeln absolut positioniert lagen gleichzeitige Meldungen deckungsgleich übereinander.
-export function toast(msg, action) {
+// Sie verschwinden von selbst und haben keinen Knopf. Was eine Antwort braucht, gehört in die Seite oder in einen Dialog.
+export function toast(msg) {
   let box = document.querySelector('.toasts');
   if (!box) { box = document.createElement('div'); box.className = 'toasts'; document.body.append(box); }
   const el = document.createElement('div');
   el.className = 'toast';
-  el.innerHTML = `<span>${esc(msg)}</span>${action ? `<button class="btn primary sm">${esc(action.label)}</button>` : ''}`;
-  if (action) el.querySelector('button').onclick = () => { action.run(); el.remove(); };
+  el.textContent = msg;
   box.append(el);
-  if (!action) setTimeout(() => el.remove(), 3500);
-  return el;
+  setTimeout(() => el.remove(), 3500);
 }
 
 // Es gibt immer nur einen Flash. Ein neues Ereignis ersetzt das vorige, statt sich darüberzulegen.

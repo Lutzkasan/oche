@@ -11,7 +11,7 @@
 // Rekord, der Average zählt ab MIN_DARTS Darts. Bots sammeln nichts, das entscheidet app.js.
 import { RULES } from './engine.js';
 import { tr } from './i18n.js';
-import { playerStats, hasPlay, ownStart, replayCached } from './stats.js';
+import { playerStats, hasPlay, ownStart, replayCached, dartsMark, sameDarts } from './stats.js';
 import { tourState } from './tournament.js';
 
 export const MIN_DARTS = 9;
@@ -37,7 +37,7 @@ const cache = new WeakMap();
 export function gameFacts(g, id) {
   if (g.status !== 'finished' || g.excluded || !g.playerIds.includes(id)) return null;
   let c = cache.get(g);
-  if (!c || c.len !== g.darts.length || c.at !== g.finishedAt) cache.set(g, c = { len: g.darts.length, at: g.finishedAt, by: new Map() });
+  if (!sameDarts(c, g) || c.at !== g.finishedAt) cache.set(g, c = { ...dartsMark(g), at: g.finishedAt, by: new Map() });
   if (!c.by.has(id)) c.by.set(id, facts(g, id));
   return c.by.get(id);
 }

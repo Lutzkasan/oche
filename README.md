@@ -2,7 +2,7 @@
 
 Bis 0.19.1 hieß die App Oche. Repository, Adresse (`/oche/`) und die internen Speichernamen heißen weiter `oche`, damit Spieldaten, Installation und alte Sicherungen erhalten bleiben.
 
-Web-App (PWA) für das Android-Tablet: X01 und Cricket sowie 31 Party- und Trainingsspiele, Spielerprofile, Statistik und Export/Import für den Gerätewechsel. Jeder Modus erklärt seine Regeln in der App (Knopf „Regeln" im Setup und im Spielmenü ☰). Läuft nach der Installation offline, im Hoch- und im Querformat (quer mit zweispaltigen Seiten).
+Web-App (PWA) für das Android-Tablet: X01 und Cricket sowie 35 Party- und Trainingsspiele, Spielerprofile, Statistik und Export/Import für den Gerätewechsel. Jeder Modus erklärt seine Regeln in der App (Knopf „Regeln" im Setup und im Spielmenü ☰). Läuft nach der Installation offline, im Hoch- und im Querformat (quer mit zweispaltigen Seiten).
 
 Eine „Runde" sind die drei Darts eines Spielers (im Turnierdarts „Aufnahme"). In den Rundenspielen wirft jeder Spieler genau eine Runde je Ziel, 121 und Shooting Gallery zählen stattdessen „Versuche".
 
@@ -21,7 +21,7 @@ Eine „Runde" sind die drei Darts eines Spielers (im Turnierdarts „Aufnahme")
 1. Geänderte Dateien im Repository hochladen (gleiche Namen überschreiben), **Commit changes**. Neue Dateien in Unterordnern (z. B. `js/rules/golf.js`) im passenden Ordner hochladen: Ordner im Repository öffnen, dann **Add file → Upload files**.
 2. GitHub prüft die Regeln (`test/`), baut die Seite (`tools/build.mjs`) und veröffentlicht sie. Cache-Version und Dateiliste des Offline-Caches entstehen dabei automatisch aus dem Inhalt. Nichts mehr von Hand hochzählen.
 3. Schlägt ein Test oder die Dateiprüfung fehl, wird der Lauf rot und die alte Version bleibt online. Häufigste Ursache: Eine neue Datei fehlt. Die Meldung im Lauf nennt sie.
-4. Beim nächsten Start zeigt die App „Neue Version verfügbar → Aktualisieren". Die Fußzeile zeigt den Build, der gerade läuft.
+4. Liegt eine neue Version bereit, zeigt die App das auf der Startseite: „Neue Version verfügbar“ mit dem Knopf **Aktualisieren** (bis 0.19.3 auch im Spiel, über den Tasten). Die Fußzeile zeigt den Build, der gerade läuft.
 
 ## Startseite
 
@@ -30,6 +30,8 @@ Die Startseite zeigt nur laufende Spiele. Beendete Spiele stehen unter der Kache
 **Zurück-Geste** (ab 0.10.0): Von jeder Seite und aus dem Spiel führt die Geste zur Startseite, ein offener Dialog schließt sich. Auf der Startseite verlässt sie die App. Ein laufendes Spiel bleibt gespeichert, die Geste nimmt keinen Dart zurück.
 
 **Doppel/Triple-Vorwahl** (ab 0.10.0): In Spielen, in denen nur Doppel bzw. Triple zählt (Doppel-Training, Bob's 27, Blind Killer, Chase the Dragon, Killer „Nur Doppel“, Around the Clock „Nur Doppel“/„Nur Triple“), ist die Taste schon gewählt. Ein Single: erst die Taste abwählen, dann die Zahl. Die Vorwahl kommt mit jedem Dart wieder. Die Taste 25 gibt immer 25, das Bull hat seine eigene Taste.
+
+**Volle Bretter** (ab 0.19.4): Passen die Spielerkarten nicht aufs Brett, werden sie schrittweise kleiner. Reicht das nicht, scrollt das Brett, und die Karte der Person am Zug bleibt im Bild. Das gilt auch am Handy, hoch und quer, dort bleiben alle Tasten erreichbar.
 
 ## Spiele
 
@@ -184,7 +186,7 @@ Ab 0.18.0 im Setup unter der Spielerauswahl: **Handicap → An**. Jeder Spieler 
 
 Ab 0.19.0 auf der Startseite unter **Training**. Alles entsteht aus den beendeten, gewerteten Spielen, alte Spiele zählen also mit. Gespeichert wird nichts Neues.
 
-- **Wochenplan**: fünf Übungen von Montag bis Sonntag, die schwächste Stärke kommt zweimal dran. Fehlen in den meisten Bereichen noch Daten, sind es vier. Der Plan richtet sich nach den Spielen vor Montag und bleibt die Woche über gleich.
+- **Wochenplan**: fünf Übungen von Montag bis Sonntag, der schwächste Bereich kommt zweimal dran. Fehlen in den meisten Bereichen noch Daten, sind es vier. Der Plan richtet sich nach den Spielen vor Montag und bleibt die Woche über gleich.
 - **Bereiche**: Punkten, Doppel, Checkout, Zahlen treffen. Als Maßstab dienen simulierte Bots, die Einordnung ist deshalb eine Schätzung.
 - **Wird es besser?** Verglichen werden die letzten Versuche mit den Versuchen davor. „Besser“ oder „schlechter“ steht nur da, wenn der Unterschied größer ist als die übliche Schwankung, sonst „kein klarer Unterschied“.
 - **Problemzahlen**: Reste, die du mindestens dreimal versucht und seltener gecheckt hast als deinen Schnitt in dieser Stufe. Es zählen die letzten zehn Versuche je Rest, aus X01 mit Double Out, 121 und Checkout-Trainer.
@@ -218,7 +220,7 @@ Die Kachel **Daten** ist die Verwaltungsseite: Sichern, Wiederherstellen, Einste
 
 - Alles liegt im Browserspeicher (IndexedDB) des Tablets. Jeder einzelne Dart wird gespeichert, Statistiken werden daraus berechnet.
 - **Teilen** schickt die Sicherung per Mail, WhatsApp, Google Drive oder an jede andere App im Android-Teilen-Menü. Sie geht als `.txt` hinaus: Chrome teilt nur Dateitypen von seiner Freigabeliste, `.json` steht nicht darauf. Der Inhalt ist JSON. **Als Datei speichern** legt dieselbe Sicherung als `.json` ab. **Sicherung importieren** auf dem neuen Tablet liest beide und holt alles zurück. Mehrfaches Importieren legt nichts doppelt an.
-- **Einstellungen** (ab 0.11.0): **Score-Ansage per Sprachausgabe** sagt nach jeder Aufnahme die Punkte an (X01, Count-Up, Knockout, High / Low, Gotcha), in X01 dazu den Rest, wenn er sich auschecken lässt, sonst Ereignisse wie Bust oder Erobert. Es spricht die Stimme des Tablets in der gewählten Sprache (Deutsch oder Englisch).
+- **Einstellungen** (ab 0.11.0): **Score-Ansage per Sprachausgabe** sagt nach jeder Runde die Punkte an (X01, Count-Up, Knockout, High / Low, Gotcha), in X01 dazu den Rest, wenn er sich auschecken lässt, sonst Ereignisse wie Bust oder Erobert. Es spricht die Stimme des Tablets in der gewählten Sprache.
 - **Speicher**: Die App bittet beim Start um dauerhaften Speicher. Eine Karte erscheint nur, wenn Chrome ihn nicht gewährt hat, denn dann darf Android die Daten bei Speichermangel löschen (bis 0.10.0 stand der Status immer da).
 - **Profile**: **Bearbeiten** ändert Name und Farbe (32 Farben in zwei Reihen, ab 0.11.0), bei einem Bot auch Stärke und „Passt sich an“. Ein Profil mit Spielen wird archiviert, nicht gelöscht. Es fehlt dann in Spielerauswahl und Statistik, seine Spiele zählen weiter, auch für die Mitspieler. Archivierte Profile stehen unter **Daten → Archiv**. Dort holst du ein Profil zurück oder **vergisst** es: Es wird endgültig gelöscht, gemeinsame Spiele bleiben beim Mitspieler mit dem Namen „Vergessen". Ein Profil ohne Spiele wird direkt gelöscht.
 - **Spiele aus der Wertung nehmen**: In der Statistik listet „Spiele" alle Spiele im Filter. **Nicht werten** nimmt ein Spiel aus allen Kennzahlen, für alle Spieler. Es bleibt sichtbar und lässt sich mit **Wieder werten** zurückholen.
@@ -252,7 +254,7 @@ Die Kachel **Daten** ist die Verwaltungsseite: Sichern, Wiederherstellen, Einste
 | `js/lang/en.js`, `js/lang/es.js` | Englische und spanische Texte, Schlüssel ist der deutsche Text |
 | `js/ui.js` | Gemeinsamer Zustand und Bausteine (Dialog, Spielerkarten, Leisten) |
 | `js/app.js` | Ansichten (Start, Setup, Turnier, Spiel, Training, Statistik, Direktvergleich, Ergebnisse, Daten) und Aktionen |
-| `js/checkout.js` | Checkout-Vorschläge: Profi-Tabelle für Double Out (ab 0.11.0), sonst Löser |
+| `js/checkout.js` | Checkout-Vorschläge: Profi-Tabelle für Double Out (ab 0.11.0), eigene Wege für 50 und bei zwei Darts für 61 bis 70 (`BY_DARTS`, ab 0.19.4), sonst Löser |
 | `js/bot.js` | Bots (ab 0.11.0): Scheibe, Streuung je Stufe, Taktik je Modus |
 | `js/stats.js` | Statistik aus denselben Replays (`STATS` je Modus), Filter |
 | `js/tournament.js` | Turniere (ab 0.17.0): Spielplan, Tabelle, K.-o.-Baum, Stechen. Rechnet alles aus Vorgaben und Spielen |
@@ -270,7 +272,7 @@ Die Kachel **Daten** ist die Verwaltungsseite: Sichern, Wiederherstellen, Einste
 | `tools/calibrate-bot.mjs` | Eicht die Bot-Stärke per Simulation, erzeugt die Tabelle `SIGMA` in `js/bot.js` |
 | `tools/calibrate-training.mjs` | Simuliert die Vergleichswerte, erzeugt die Tabelle `LEVELS` in `js/training.js` |
 | `tools/i18n-keys.mjs` | Listet fehlende und überflüssige Übersetzungen |
-| `tools/check-browser.cjs` | Browserprüfung mit Playwright (ab 0.10.0), läuft nicht im GitHub-Workflow |
+| `tools/check-browser.cjs` | Browserprüfung mit Playwright (ab 0.10.0) in 16 unabhängigen Teilen, läuft nicht im GitHub-Workflow |
 | `.github/workflows/deploy.yml` | Test, Build und Veröffentlichung bei jedem Upload |
 
 ### Neuer Spielmodus
@@ -291,4 +293,4 @@ Den Offline-Cache ergänzt der Build selbst.
 
 Start (ab 0.19.1): Bricht der Browser beim Laden eine Programmdatei ab, lädt `index.html` die Seite bis zu zweimal neu und zeigt danach eine Meldung mit „Neu laden“. Vorher blieb der Bildschirm schwarz.
 
-Tests: `node test/rules.test.mjs`. Lokaler Build: `node tools/build.mjs`, danach `_site/` mit einem Webserver ausliefern. Browserprüfung: `python3 -m http.server 8765` in `_site/`, dann `node tools/check-browser.cjs`.
+Tests: `node test/rules.test.mjs`. Lokaler Build: `node tools/build.mjs`, danach `_site/` mit einem Webserver ausliefern. Browserprüfung: `python3 -m http.server 8765` in `_site/`, dann `node tools/check-browser.cjs`. Schneller geht es mit einzelnen Teilen nebeneinander, etwa `node tools/check-browser.cjs http://127.0.0.1:8765/ fx-quer`. Die Liste der Teile steht im Kopf der Datei.

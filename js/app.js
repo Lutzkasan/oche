@@ -15,10 +15,10 @@ import { suggestCheckout } from './checkout.js';
 import { botEntry, levelForAvg, clampLevel, avgFor, LEVEL_MIN, LEVEL_MAX } from './bot.js';
 import {
   S, MODES, COLORS, esc, uid, num, pct, day, signed, player, pcolor, pname,
-  dialog, toast, flash, clearFlash, seg, stepper, isBot, nameHtml, botIcon, sides, sideOf, sideIds, sideCount, isWinner,
+  dialog, toast, flash, clearFlash, seg, stepper, isBot, nameHtml, escName, botIcon, sides, sideOf, sideIds, sideCount, isWinner,
 } from './ui.js';
 
-export const APP_VERSION = '0.19.3';
+export const APP_VERSION = '0.19.4';
 export const BUILD = 'dev'; // setzt tools/build.mjs beim Deploy
 // Links nach draußen (ab 0.19.3). Impressum und Datenschutz stehen auf der Homepage und gelten auch für die App.
 // Der QR-Code icons/paypal-qr.svg enthält PAYPAL. Wer die Adresse ändert, erzeugt ihn mit tools/make-qr.py neu.
@@ -68,10 +68,42 @@ const VIEWS = {
 
 function paint() {
   S.setup = S.view === 'tourSetup' ? S.tourSetup : S.gameSetup;
+  const board = S.view === 'game' ? $app.querySelector('.board') : null, at = board && [board.scrollLeft, board.scrollTop];
   $app.innerHTML = VIEWS[S.view]();
   $app.dataset.view = S.view;
+  if (S.view === 'game') placeBoard(at); else boardFor = '';
   if (S.view === 'stats' || S.view === 'training') bindCharts($app);
 }
+
+// Spielbrett einpassen (ab 0.19.4). Bis 0.19.3 schnitten Karten ab, was nicht hineinpasste: am Tablet quer ab sieben Spielern die
+// geworfenen Darts und den Checkout-Weg, auf dem Handy oft mehr. Jetzt gibt es Stufen (data-fit, app.css): 0 ist das volle Maß,
+// 1 bis 3 werden kleiner, ab 4 scrollt das Brett. Es gilt die erste Stufe, in der alles Platz hat, beim Scrollen eine ganze Karte.
+// Sie bleibt für das Spiel, solange der Bildschirm gleich groß ist, damit die Karten nicht mit jedem Dart ihre Größe wechseln.
+const FIT_SCROLL = 4, FIT_MAX = 5;
+let fit = { key: '', level: 0 };
+const cramped = (b, level) => { const cards = [...b.querySelectorAll('.pcard')];
+  return level < FIT_SCROLL ? [b, ...cards].some((e) => e.scrollHeight > e.clientHeight + 1) : cards.some((e) => e.offsetHeight > b.clientHeight); };
+// Passt nicht alles hinein, behält das Brett beim Zeichnen seine Stelle (at). Bis 0.19.3 sprang es nach jedem Dart nach oben. Kommt
+// eine andere Seite an den Wurf, rückt ihre Karte ins Bild. Von Hand gescrollt bleibt die Stelle, bis die Nächsten dran sind.
+let boardFor = ''; // Spiel und Seite, deren Karte zuletzt ins Bild gerückt ist
+function placeBoard(at) {
+  const b = $app.querySelector('.board'), size = `${S.game.id}|${innerWidth}x${innerHeight}`;
+  if (fit.key !== size) { fit = { key: size, level: 0 }; boardFor = ''; }
+  b.dataset.fit = fit.level;
+  while (fit.level < FIT_MAX && cramped(b, fit.level)) b.dataset.fit = ++fit.level;
+  if (at) [b.scrollLeft, b.scrollTop] = at;
+  const side = `${S.game.id}|${S.st.finished ? '' : S.st.current}`;
+  if (side === boardFor) return;
+  boardFor = side;
+  const card = b.querySelector('.pcard.active, .c-player.active');
+  if (!card) return;
+  const c = card.getBoundingClientRect(), r = b.getBoundingClientRect();
+  // Verschiebung einer Richtung. Ist die Karte größer als das Brett, zählt ihr Anfang.
+  const move = (from, to, min, max) => (from < min || to - from > max - min ? from - min : Math.max(0, to - max));
+  b.scrollLeft += move(c.left, c.right, r.left, r.right);
+  b.scrollTop += move(c.top, c.bottom, r.top, r.bottom);
+}
+window.addEventListener('resize', () => { if (S.view === 'game' && $app.dataset.view === 'game') placeBoard(); });
 
 // Fehlergrenze (ab 0.7.1). Bis 0.7.0 brach ein einziges Spiel, das sich nicht nachspielen oder anzeigen ließ,
 // jede Ansicht ab, die es berührt, die Startseite eingeschlossen. Die App blieb dann bei jedem Start leer.
@@ -155,6 +187,7 @@ function topbar(title, extra = '', back = 'home') {
   return `<header class="topbar"><button class="icon-btn" data-a="nav" data-v="${back}" aria-label="${tr('Zurück')}">‹</button><h2>${title}</h2>${extra}</header>`;
 }
 
+const nPlayers = (n) => trn(n, '1 Spieler', '{n} Spieler'), nGames = (n) => trn(n, '1 Spiel', '{n} Spiele');
 const swatches = (sel, action) => `<div class="swatches">${COLORS.map((c) => `<button type="button" class="sw ${c === sel ? 'on' : ''}" style="--pc:${c}" data-a="${action}" data-v="${c}" aria-label="${tr('Farbe')}"></button>`).join('')}</div>`;
 
 // Neue Profile bekommen die erste Farbe, die kein sichtbares Profil trägt
@@ -174,10 +207,15 @@ function backupBanner() {
     <button class="btn primary sm" data-a="nav" data-v="data">${tr('Sichern')}</button></div>`;
 }
 
+// Neue Version (ab 0.19.4 auf der Startseite). Bis 0.19.3 lag der Hinweis als Meldung am unteren Rand über jeder Ansicht, ließ sich
+// nicht schließen und verdeckte im Spiel Tasten. Ein Tipp auf „Daneben“ konnte dadurch die App neu laden.
+const updateBanner = () => (S.update ? `<div class="banner"><div><b>${tr('Neue Version verfügbar.')}</b></div>
+    <button class="btn primary sm" data-a="update">${tr('Aktualisieren')}</button></div>` : '');
+
 function gameTitle(g) {
   const r = RULES[g.mode];
   const t = tourOf(g);
-  return `${esc(r.title(g.config))} <small>${esc(r.subtitle(g.config))}</small>${t ? ` <small class="t-tag">${tr('Turnier')}: ${esc(tourName(t))}</small>` : ''}${hasHandicap(g) ? ` <small class="t-tag">${tr('Handicap')}</small>` : ''}`;
+  return `${esc(r.title(g.config))} <small>${esc(r.subtitle(g.config))}</small>${t ? ` <small class="t-tag">${tr('Turnier')}: ${escName(tourName(t))}</small>` : ''}${hasHandicap(g) ? ` <small class="t-tag">${tr('Handicap')}</small>` : ''}`;
 }
 
 // Startseite: nur laufende Spiele. Beendete Spiele stehen unter „Ergebnisse".
@@ -189,7 +227,7 @@ function viewHome() {
   const more = Object.values(MODES).filter((u) => u.group !== 'classic').length;
   return `<main class="home"><div class="home-main">
     <header class="brand">${logo()}<div><h1>Darthur</h1><span>Dart Counter</span></div></header>
-    ${backupBanner()}
+    ${updateBanner()}${backupBanner()}
     <nav class="tiles">
       <button class="tile big" data-a="nav" data-v="setup"><span class="t-ico">▶</span><b>${tr('Neues Spiel')}</b><span>X01 · Cricket · ${tr('{n} Party- und Trainingsspiele', { n: more })}</span></button>
       <button class="tile" data-a="nav" data-v="tours"><b>${tr('Turnier')}</b><span>${openTours.length ? trn(openTours.length, '1 Turnier läuft', '{n} Turniere laufen') : tr('Jeder gegen jeden oder K.-o.')}</span></button>
@@ -206,7 +244,7 @@ function viewHome() {
         <span class="r-main">${gameTitle(g)}</span>
         <span class="r-sub">${sides(g).map((pl, i) => `<i style="--pc:${pl.color}">${nameHtml(pl)} ${ui.homeScore(st, i)}</i>`).join(' · ')}</span>
         <span class="r-go">${tr('Fortsetzen ›')}</span></button>`;
-    }).join('')}</div>` : '<p class="muted">' + tr('Kein Spiel offen. Beendete Spiele stehen unter „Ergebnisse".') + '</p>'}</section>
+    }).join('')}</div>` : '<p class="muted">' + tr('Kein Spiel offen. Beendete Spiele stehen unter „Ergebnisse“.') + '</p>'}</section>
     </div><footer class="foot">${tr('Version')} ${APP_VERSION} · Build ${BUILD}${legalLinks()}</footer>
   </main>`;
 }
@@ -241,7 +279,6 @@ const adaptBox = (on) => `<label class="check"><input type="checkbox" name="adap
 function viewPlayers() {
   const list = visiblePlayers();
   const count = (id) => S.games.filter((g) => g.playerIds.includes(id)).length;
-  const games = (n) => trn(n, '1 Spiel', '{n} Spiele');
   return `${topbar(tr('Spieler'))}<main class="page players">
     <div class="add-forms"><form class="card add-player" data-form="addPlayer">
       <input name="name" placeholder="${tr('Name')}" maxlength="24" autocomplete="off" required>
@@ -261,7 +298,7 @@ function viewPlayers() {
       const keep = n || S.tours.some((t) => t.playerIds.includes(p.id));
       return `<div class="row static ${isBot(p) ? 'bot' : ''}">
       <span class="dot" style="--pc:${p.color}"></span><span class="r-main">${nameHtml(p)}</span>
-      <span class="r-sub">${isBot(p) ? botText(p) + ' · ' : ''}${games(n)}</span>
+      <span class="r-sub">${isBot(p) ? botText(p) + ' · ' : ''}${nGames(n)}</span>
       <span class="r-actions"><button class="btn sm" data-a="editPlayer" data-v="${p.id}">${tr('Bearbeiten')}</button>
       <button class="btn sm ghost" data-a="removePlayer" data-v="${p.id}">${keep ? tr('Archivieren') : tr('Löschen')}</button></span></div>`;
     }).join('') || '<p class="muted">' + tr('Noch keine Spieler. Leg oben das erste Profil an.') + '</p>'}</div>
@@ -372,7 +409,7 @@ function tourOptions(s, n) {
   const count = n >= TOUR_MIN ? matchCount(s.tFormat, n, { double: Number(s.tDouble) === 1, third: Number(s.tThird) === 1 }) : 0;
   return `<section class="card tour-opts"><h3>${tr('Turnier')}</h3>
     <label>${tr('Name')}</label><input class="field" data-input="tourName" value="${esc(s.tName)}" maxlength="24" autocomplete="off" placeholder="${tr('Turnier vom {d}', { d: day(Date.now()) })}">
-    <label>${tr('Form')}</label>${seg('tFormat', [['rr', tr('Jeder gegen jeden')], ['ko', tr('K.-o.')]])}
+    <label>${tr('Turnierform')}</label>${seg('tFormat', [['rr', tr('Jeder gegen jeden')], ['ko', tr('K.-o.')]])}
     ${s.tFormat === 'ko' ? `<label>${tr('Paarungen')}</label>${seg('tDraw', [['random', tr('Auslosen')], ['order', tr('Setzliste')]])}
       <label>${tr('Spiel um Platz 3')}</label>${seg('tThird', [[1, tr('Ja')], [0, tr('Nein')]])}`
     : `<label>${tr('Runden')}</label>${seg('tDouble', [[0, tr('Einfach')], [1, tr('Hin- und Rückrunde')]])}`}
@@ -382,7 +419,7 @@ function tourOptions(s, n) {
 function tourRow(t, x) {
   const sub = x.done ? `${tr('Sieg')}: ${names(x.podium[0])}` : tr('{a} von {n} Spielen', { a: x.played, n: x.total });
   return `<button class="row tour-row" data-a="openTour" data-v="${t.id}">
-    <span class="r-main">${esc(tourName(t))} <small>${esc(RULES[t.mode].title(t.config))} · ${tourForm(t)}</small></span>
+    <span class="r-main">${escName(tourName(t))} <small>${esc(RULES[t.mode].title(t.config))} · ${tourForm(t)}</small></span>
     <span class="r-sub">${sub}</span><span class="${x.done ? 'r-date' : 'r-go'}">${x.done ? day(x.finishedAt) : tr('Öffnen ›')}</span></button>`;
 }
 
@@ -435,7 +472,7 @@ function viewTour() {
     ? `<section><h3 class="sec">${tr('Turnierbaum')}</h3><div class="bracket">${x.rounds.filter((r) => r.kind === 'ko').map((r) => `<div class="b-col"><h4>${roundName(r)}</h4><div class="b-ms">${r.matches.map(matchCard).join('')}</div>
         ${r.of === 1 && third ? `<h4>${roundName(third)}</h4>${matchCard(third.matches[0])}` : ''}</div>`).join('')}</div></section>`
     : `<section><h3 class="sec">${tr('Spielplan')}</h3><div class="t-rounds">${x.rounds.map((r) => `<div class="t-round"><h4>${roundName(r)}${r.bye ? ` <small>${tr('spielfrei')}: ${nameHtml(player(r.bye))}</small>` : ''}</h4>${r.matches.map(matchCard).join('')}</div>`).join('')}</div></section>`;
-  return `${topbar(esc(tourName(t)), '', 'tours')}<main class="page tour ${ko ? 'ko' : 'rr'}">
+  return `${topbar(escName(tourName(t)), '', 'tours')}<main class="page tour ${ko ? 'ko' : 'rr'}">
     <p class="muted tour-info"><b>${esc(rule.title(t.config))}</b> ${esc(rule.subtitle(t.config))} · ${lengthText(t.config)} · ${tourForm(t)} · ${tr('{a} von {n} Spielen', { a: x.played, n: x.total })}${t.handicap ? `<br>${tr('Handicap')}: ${hcText(t.mode, t.config, t.handicap, t.playerIds.map((id) => nameHtml(player(id))))}` : ''}</p>
     <div class="tour-top">${status}${tableHtml}</div>${plan}
     <div class="btn-row"><button class="btn sm" data-a="help" data-v="${t.mode}">${tr('Regeln')}</button><button class="btn sm" data-a="renameTour">${tr('Umbenennen')}</button><button class="btn sm danger" data-a="deleteTour">${tr('Turnier löschen')}</button></div>
@@ -482,7 +519,7 @@ function keypad(st) {
   const small = rings ? `<button class="mod s ${S.small ? 'on' : ''}" data-a="small"${off}>${tr('Klein')}</button>` : '';
   const cols = 2 + (stops ? 1 : 0) + (rings ? 1 : 0);
   return `<section class="pad ${m === 2 ? 'mode-d' : m === 3 ? 'mode-t' : ''} ${nums.length < 20 ? 'cricket' : ''} ${bot ? 'bot-turn' : ''}">
-    ${bot ? `<div class="bot-bar" style="--pc:${player(S.game.playerIds[st.who]).color}"><span>${botIcon(player(S.game.playerIds[st.who]))} <b>${esc(player(S.game.playerIds[st.who]).name)}</b> ${S.botPaused ? tr('pausiert') : tr('wirft …')} <small>${tr('Stärke')} ${botLevel(st.who)}</small></span>
+    ${bot ? `<div class="bot-bar" style="--pc:${player(S.game.playerIds[st.who]).color}"><span>${botIcon(player(S.game.playerIds[st.who]))} <b>${escName(player(S.game.playerIds[st.who]).name)}</b> ${S.botPaused ? tr('pausiert') : tr('wirft …')} <small>${tr('Stärke')} ${botLevel(st.who)}</small></span>
       <button class="btn sm" data-a="botPause">${S.botPaused ? tr('Weiter') : tr('Pause')}</button></div>` : ''}
     <div class="mods ${cols === 3 ? 'three' : cols === 4 ? 'four' : ''}">${small}<button class="mod d ${m === 2 ? 'on' : ''}${hint(2)}" data-a="mult" data-v="2"${off}>${tr('Double')}</button>
       <button class="mod t ${m === 3 ? 'on' : ''}${hint(3)}" data-a="mult" data-v="3"${off}>${tr('Triple')}</button>
@@ -707,7 +744,7 @@ function viewDuel() {
   const cm = F.mode === 'all' ? [...modes].sort((u, v) => v.n - u.n)[0].m : /^\d+$/.test(F.mode) ? 'x01' : F.mode;
   const series = duelSeries(games.filter((g) => g.mode === cm).slice(-DUEL_CHART), cm, a, b), info = valueInfo(cm, RA[cm]);
   const chart = series.length > 1 ? `<section><h3 class="sec">${tr('Verlauf')} <small>${esc(MODES[cm].label)} · ${tr('{x} je Match', { x: info.label })}</small></h3>
-    <div class="card chart-card">${duelChart(series, [A1, B1].map((p) => ({ name: p.name, color: p.color })), { decimals: info.d, unit: info.unit })}</div></section>` : '';
+    <div class="card chart-card">${duelChart(series, [A1, B1].map((p) => ({ name: escName(p.name), color: p.color })), { decimals: info.d, unit: info.unit })}</div></section>` : '';
   const form = r.form.slice(-DUEL_FORM);
   const formRow = (k, p) => `<div class="f-row" style="--pc:${p.color}"><span>${nameHtml(p)}</span>${form.map((w) => `<i class="${w === k ? 'on' : ''}">${w === k ? '✓' : ''}</i>`).join('')}</div>`;
   const recent = [...games].reverse().slice(0, 10);
@@ -790,7 +827,7 @@ function withAwardToast(t, change) {
 const drillConfig = (x) => MODES[x.mode].config({ ...setupDefaults(), ...x.opts });
 const areaText = (a) => ({
   scoring: [tr('Punkten'), tr('Punkte je Runde, bevor es ans Checken geht (X01 und Count-Up)')],
-  doubles: [tr('Doppel'), tr('Darts auf ein Doppel, die treffen (X01, 121, Checkout-Trainer, Bob’s 27, Doppel-Training)')],
+  doubles: [tr('Doppel treffen'), tr('Darts auf ein Doppel, die treffen (X01, 121, Checkout-Trainer, Bob’s 27, Doppel-Training)')],
   checkout: [tr('Checkout'), tr('Reste von 41 bis 100, die du mit drei Darts checkst (X01, 121, Checkout-Trainer)')],
   aim: [tr('Zahlen treffen'), tr('Darts, die im Feld der Zielzahl landen (Around the Clock, Nine Lives)')],
 }[a]);
@@ -872,9 +909,9 @@ function archiveCard() {
   const count = (id) => S.games.filter((g) => g.playerIds.includes(id)).length;
   return `<section class="card">
       <h3>${tr('Archiv')}</h3>
-      <p class="muted">${tr('Archivierte Profile fehlen in Spielerauswahl und Statistik. Ihre Spiele zählen weiter, auch für die Mitspieler. „Vergessen" löscht das Profil endgültig.')}</p>
+      <p class="muted">${tr('Archivierte Profile fehlen in Spielerauswahl und Statistik. Ihre Spiele zählen weiter, auch für die Mitspieler. „Vergessen“ löscht das Profil endgültig.')}</p>
       <div class="list">${arch.map((p) => `<div class="row static archived">
-        <span class="dot" style="--pc:${p.color}"></span><span class="r-main">${esc(p.name)}</span>
+        <span class="dot" style="--pc:${p.color}"></span><span class="r-main">${escName(p.name)}</span>
         <span class="r-sub">${trn(count(p.id), '1 Spiel', '{n} Spiele')}</span>
         <span class="r-actions"><button class="btn sm" data-a="restorePlayer" data-v="${p.id}">${tr('Zurückholen')}</button>
         <button class="btn sm danger" data-a="forgetPlayer" data-v="${p.id}">${tr('Vergessen')}</button></span></div>`).join('')}</div>
@@ -904,20 +941,20 @@ function viewData() {
   return `${topbar(tr('Daten'))}<main class="page">
     <section class="card">
       <h3>${tr('Sichern')}</h3>
-      <p class="muted">${tr('{p} Spieler · {g} beendete Spiele · Letzte Sicherung: {d}', { p: S.players.length, g: finished, d: S.lastExport ? day(S.lastExport) : tr('nie') })}</p>
+      <p class="muted">${nPlayers(S.players.length)} · ${trn(finished, '1 beendetes Spiel', '{n} beendete Spiele')} · ${tr('Letzte Sicherung: {d}', { d: S.lastExport ? day(S.lastExport) : tr('nie') })}</p>
       <p>${tr('Die Sicherung enthält jeden einzelnen Dart. Schick sie dir per Mail oder WhatsApp oder leg sie in Google Drive ab, dann ist sie auch bei Verlust des Tablets da.')}</p>
       <div class="btn-row"><button class="btn primary" data-a="exportShare">${tr('Teilen (Mail, WhatsApp, Drive …)')}</button>
       <button class="btn" data-a="exportFile">${tr('Als Datei speichern')}</button></div>
     </section>
     <section class="card">
       <h3>${tr('Wiederherstellen / Tablet wechseln')}</h3>
-      <p>${tr('Auf dem neuen Tablet die App installieren, hier die Sicherungsdatei wählen (.txt aus „Teilen" oder .json aus „Als Datei speichern"). Vorhandene Daten bleiben erhalten. Gleiche Spiele werden nicht doppelt angelegt.')}</p>
+      <p>${tr('Auf dem neuen Tablet die App installieren, hier die Sicherungsdatei wählen (.txt aus „Teilen“ oder .json aus „Als Datei speichern“). Vorhandene Daten bleiben erhalten. Gleiche Spiele werden nicht doppelt angelegt.')}</p>
       <label class="btn file">${tr('Sicherung importieren')}<input type="file" accept="application/json,.json,text/plain,.txt" data-change="import" hidden></label>
     </section>
     <section class="card">
       <h3>${tr('Einstellungen')}</h3>
       <label class="check"><input type="checkbox" data-change="speech" ${S.prefs.speech ? 'checked' : ''}> ${tr('Score-Ansage per Sprachausgabe')}</label>
-      <p class="muted">${tr('Sagt nach jeder Aufnahme die Punkte an (X01, Count-Up, Knockout, High / Low, Gotcha), in X01 dazu den Rest, wenn er sich auschecken lässt, und in den anderen Spielen Ereignisse wie Bust oder Erobert. Es spricht die Stimme des Tablets in der Sprache der App.')}</p>
+      <p class="muted">${tr('Sagt nach jeder Runde die Punkte an (X01, Count-Up, Knockout, High / Low, Gotcha), in X01 dazu den Rest, wenn er sich auschecken lässt, und in den anderen Spielen Ereignisse wie Bust oder Erobert. Es spricht die Stimme des Tablets in der Sprache der App.')}</p>
       <label class="select"><span>${tr('Sprache')}</span><select data-change="lang">${LANGS.map(([v, l]) => `<option value="${v}" ${v === LANG ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
       <p class="muted small">${tr('Ein Wechsel lädt die App neu. Laufende Spiele bleiben erhalten.')}</p>
       <div class="btn-row"><button class="btn sm" data-a="speechTest">${tr('Stimme testen')}</button></div>
@@ -1183,15 +1220,16 @@ function speak(text) {
   } catch { /* Ansage ist Komfort */ }
 }
 const POINT_MODES = new Set(['x01', 'countup', 'knockout', 'highlow', 'gotcha']);
-const plainName = (p) => sideOf(S.game, p).name;
 const throwerName = (st) => player(S.game.playerIds[st.who]).name;
 // Was nach einem Dart oder einer Aufnahme angesagt wird. flashText ist der Text des Flash (announce).
 function speechFor(st, flashText) {
   const ev = st.lastEvent;
   if (ev && ['leg', 'set', 'match'].includes(ev.type)) {
     if (st.n === 1) return tr('Leg beendet');
-    const x = plainName(ev.p);
-    return ev.type === 'match' ? tr('{x} gewinnt das Match', { x }) : ev.type === 'set' ? tr('{x} gewinnt den Satz', { x }) : tr('{x} gewinnt das Leg', { x });
+    if (ev.draw) return tr('Unentschieden'); // ev.p ist dann nur, wer zuletzt geworfen hat
+    const names = sideIds(S.game, ev.p).map((id) => player(id).name), x = names.join(` ${tr('und')} `), n = names.length;
+    return ev.type === 'match' ? trn(n, '{x} gewinnt das Match', '{x} gewinnen das Match', { x })
+      : ev.type === 'set' ? trn(n, '{x} gewinnt den Satz', '{x} gewinnen den Satz', { x }) : trn(n, '{x} gewinnt das Leg', '{x} gewinnen das Leg', { x });
   }
   const parts = [];
   if (ev && (ev.type === 'turn' || ev.type === 'bust') && POINT_MODES.has(st.rule.id)) {
@@ -1277,6 +1315,7 @@ function download(file) {
 
 const A = {
   nav: (v) => { S.view = v; clearFlash(); if (v !== 'game') wake(false); render(); window.scrollTo(0, 0); },
+  update: () => S.update?.postMessage('skipWaiting'),
   resume: (id) => openGame(S.games.find((g) => g.id === id)),
   pickColor: (c) => { S.newColor = c; document.querySelectorAll('.add-player .sw').forEach((b) => b.classList.toggle('on', b.dataset.v === c)); },
   // Bot-Farbe beim Anlegen (ab 0.11.1): Ohren und Antenne des Symbols zeigen sie sofort
@@ -1425,14 +1464,14 @@ const A = {
       withAwardToast(t, () => saveTour(t, { walkovers: next }));
     };
     if (m.wo) {
-      const r = await dialog({ title, text: tr('Ohne Spiel als Sieg für {x} gewertet.', { x: esc(player(m.winner).name) }), buttons: [cancel, { label: tr('Wertung zurücknehmen'), value: 'ok', primary: true }] });
+      const r = await dialog({ title, text: tr('Ohne Spiel als Sieg für {x} gewertet.', { x: escName(player(m.winner).name) }), buttons: [cancel, { label: tr('Wertung zurücknehmen'), value: 'ok', primary: true }] });
       if (r.btn === 'ok') walkover(null);
       return;
     }
     if (m.status !== 'open') return;
     const bots = isBot(a) && isBot(b);
     const r = await dialog({
-      title, text: bots ? tr('Zwei Bots: Schau zu oder lass das Spiel sofort ausspielen.') : tr('Wer wirft an? Vorgesehen ist {x}.', { x: esc(a.name) }),
+      title, text: bots ? tr('Zwei Bots: Schau zu oder lass das Spiel sofort ausspielen.') : tr('Wer wirft an? Vorgesehen ist {x}.', { x: escName(a.name) }),
       buttons: [cancel, { label: tr('Ohne Spiel werten'), value: 'wo' }, ...(bots ? [{ label: tr('Zuschauen'), value: 'a' }, { label: tr('Sofort ausspielen'), value: 'sim', primary: true }]
         : [{ label: tr('Anwurf {x}', { x: b.name }), value: 'b' }, { label: tr('Anwurf {x}', { x: a.name }), value: 'a', primary: true }])],
     });
@@ -1516,18 +1555,20 @@ const A = {
   botPause: () => { S.botPaused = !S.botPaused; render(); },
   speechTest: () => { const was = S.prefs.speech; S.prefs.speech = true; speak(tr('Hundertachtzig')); S.prefs.speech = was; },
   gameMenu: async () => {
+    const g = S.game;
     const r = await dialog({
       title: tr('Spiel'), text: tr('Das Spiel ist nach jedem Dart gespeichert und lässt sich jederzeit fortsetzen.'),
       buttons: [{ label: tr('Spiel löschen'), value: 'del', danger: true }, { label: tr('Regeln'), value: 'help' }, { label: tr('Weiterspielen'), value: 'x' }, { label: tr('Pause'), value: 'home', primary: true }],
     });
-    if (r.btn === 'home') { if (tourOf(S.game)) A.openTour(S.game.tour); else A.nav('home'); }
-    if (r.btn === 'help') showHelp(S.game.mode, S.game.config, S.game);
+    if (S.game !== g) return; // Menü ging auf, während das Spiel gelöscht wurde
+    if (r.btn === 'home') { if (tourOf(g)) A.openTour(g.tour); else A.nav('home'); }
+    if (r.btn === 'help') showHelp(g.mode, g.config, g);
     if (r.btn === 'del') {
       const c = await dialog({ title: tr('Spiel wirklich löschen?'), text: tr('Alle Würfe dieses Spiels verschwinden auch aus der Statistik.'), buttons: [{ label: tr('Abbrechen'), value: 'x' }, { label: tr('Löschen'), value: 'ok', danger: true }] });
       if (c.btn !== 'ok') return;
-      await db.remove('games', S.game.id);
-      S.games = S.games.filter((g) => g.id !== S.game.id);
-      const back = tourOf(S.game);
+      await db.remove('games', g.id);
+      S.games = S.games.filter((x) => x.id !== g.id);
+      const back = tourOf(g);
       S.game = null;
       if (back) A.openTour(back.id); else A.nav('home');
     }
@@ -1566,7 +1607,7 @@ const A = {
   reset: async () => {
     const r = await dialog({
       title: tr('Alles zurücksetzen?'),
-      text: tr('{p} Spieler und {g} Spiele werden gelöscht, dazu alle Turniere und Einstellungen. Sichere vorher, wenn du die Daten behalten willst.', { p: S.players.length, g: S.games.length }),
+      text: tr('{a} und {b} werden gelöscht, dazu alle Turniere und Einstellungen. Sichere vorher, wenn du die Daten behalten willst.', { a: nPlayers(S.players.length), b: nGames(S.games.length) }),
       buttons: [{ label: tr('Abbrechen'), value: 'x' }, { label: tr('Teilen'), value: 'share' }, { label: tr('Als Datei'), value: 'file' }, { label: tr('Ohne Sicherung weiter'), value: 'go', danger: true }],
     });
     if (!['share', 'file', 'go'].includes(r.btn)) return;
@@ -1647,11 +1688,12 @@ document.addEventListener('change', async (e) => {
   if (what !== 'import') return;
   const file = e.target.files[0];
   if (!file) return;
+  e.target.value = ''; // sonst meldet der Browser dieselbe Datei nach einem Fehler nicht noch einmal
   try {
-    const counts = await db.importAll(JSON.parse(await file.text()));
+    const counts = await db.importAll(db.parseBackup(await file.text()));
     await loadAll();
     render();
-    dialog({ title: tr('Import abgeschlossen'), text: [tr('{p} Spieler und {g} Spiele übernommen oder aktualisiert.', { p: counts.players, g: counts.games }), counts.tours ? trn(counts.tours, '1 Turnier übernommen.', '{n} Turniere übernommen.') : '', counts.removed ? trn(counts.removed, '1 gelöschter Eintrag entfernt.', '{n} gelöschte Einträge entfernt.') : '', counts.skipped ? trn(counts.skipped, '1 Eintrag war nicht lesbar und wurde übersprungen.', '{n} Einträge waren nicht lesbar und wurden übersprungen.') : ''].filter(Boolean).join(' ') });
+    dialog({ title: tr('Import abgeschlossen'), text: [tr('{a} und {b} übernommen oder aktualisiert.', { a: nPlayers(counts.players), b: nGames(counts.games) }), counts.tours ? trn(counts.tours, '1 Turnier übernommen.', '{n} Turniere übernommen.') : '', counts.removed ? trn(counts.removed, '1 gelöschter Eintrag entfernt.', '{n} gelöschte Einträge entfernt.') : '', counts.skipped ? trn(counts.skipped, '1 Eintrag war nicht lesbar und wurde übersprungen.', '{n} Einträge waren nicht lesbar und wurden übersprungen.') : ''].filter(Boolean).join(' ') });
   } catch (err) {
     dialog({ title: tr('Import fehlgeschlagen'), text: esc(err.message) });
   }
@@ -1707,12 +1749,8 @@ async function boot() {
     // Ein neuer Worker wartet, bis er übernehmen darf. Der Hinweis hing bis 0.7.0 nur an updatefound, also am
     // Moment der Installation. Lag der Worker beim Start schon bereit (Seite neu geladen, Hinweis nie angetippt),
     // kam kein Hinweis mehr, und die alte Version lief weiter. Deshalb prüft der Start auch reg.waiting.
-    // Es gibt immer nur einen Hinweis. Ein neuerer Worker ersetzt den vorigen.
-    let offered = null;
-    const offer = (w) => {
-      offered?.remove();
-      offered = toast(tr('Neue Version verfügbar.'), { label: tr('Aktualisieren'), run: () => w.postMessage('skipWaiting') });
-    };
+    // S.update hält den wartenden Worker, die Startseite zeigt ihn an (updateBanner). Ein neuerer ersetzt den vorigen.
+    const offer = (w) => { S.update = w; if (S.view === 'home') render(); };
     if (reg?.waiting && navigator.serviceWorker.controller) offer(reg.waiting);
     reg?.addEventListener('updatefound', () => {
       const w = reg.installing;

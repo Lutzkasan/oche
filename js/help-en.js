@@ -270,7 +270,7 @@ export const HELP_EN = {
       warRounds: 'Only with “Rounds”: how many rounds everyone throws.',
       warCount: 'Only with “Rounds”. Marks: single 1, double 2, treble 3, 25 counts 1, Bull 2. Hits: every hit counts 1, whatever the ring.',
       warSet: '15–20 + Bull: seven numbers as in Cricket. 1–20 + Bull: all 21 numbers, that takes much longer.',
-      warScore: 'Count numbers: every number you hold counts 1. Point value: every number you hold counts its number, the 20 gives 20 points, the 15 gives 15, the Bull 25. That makes the high numbers more contested. The highest total wins. Applies to both styles.',
+      warScore: 'Count fields: every field you hold counts 1. Point value: every field you hold counts its number, the 20 gives 20 points, the 15 gives 15, the Bull 25. That makes the high numbers more contested. The highest total wins. Applies to both styles.',
       warNeed: 'Only with “Capture and hold”. 3 marks: single 1, double 2, treble 3, 25 counts 1, Bull 2. 1 hit: every hit captures a free number at once. Strength and recapture also count single 1, double 2, treble 3 here.',
     },
     example: 'Anna captures the 20 with T20, strength 3. In his next round Ben hits T20 and 20, that is 4 marks. The 20 now belongs to Ben, and Anna has one round to strike back.',
